@@ -7,7 +7,7 @@ npm install
 npm run dev
 ```
 
-Then open the URL Vite prints (usually `http://localhost:5173`).
+Then open `http://localhost:5188`. The dev server is pinned to that port so it does not collide with other local apps. `npm run preview` serves the production build on port `4188`.
 
 ```bash
 npm test        # simulation tests
