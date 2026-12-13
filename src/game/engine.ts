@@ -3,7 +3,6 @@ import {
   buildingDef,
   captureBonusGold,
   chooseBotBuilding,
-  eliminationGold,
   placeBuilding,
   speedMultiplier,
   type BuildingId,
@@ -52,9 +51,8 @@ export interface CreateGameOptions {
 
 const ECONOMY: EconomyConfig = {
   baseIncomePerTile: BASE_INCOME_PER_TILE_PER_SECOND,
-  marketBonus: BUILDING_STATS.market.bonus,
   mintPerSecond: BUILDING_STATS.mint.perSecond,
-  guildAura: BUILDING_STATS.guild.aura,
+  tradingPostPerNeutral: BUILDING_STATS.tradingPost.perNeutral,
 }
 
 function mulberry32(seed: number): () => number {
@@ -263,23 +261,37 @@ function dropPlayer(state: GameState, player: Player, text: string): void {
   }
 }
 
-function payBounty(state: GameState, killer: Player, victim: Player, announce = true): void {
+function payBounty(state: GameState, killer: Player, victim: Player, announce = true, text?: string): void {
   if (killer.id === victim.id) return
   killer.kills++
-  killer.money += eliminationGold(culturesOf(state, killer.id, 'barracks'))
   if (announce && killer.id === state.humanId) {
     pushEvent(state, {
       type: 'eliminate',
       playerId: killer.id,
-      text: `You cut ${victim.name}`,
+      text: text ?? `You cut ${victim.name}`,
     })
   }
 }
 
-function killPlayer(state: GameState, victim: Player, text: string, killer?: Player): void {
+/** Sheltered at spawn: no trail yet, still on the fresh home, and not committed to a raid. */
+export function isHomeMode(state: GameState, player: Player): boolean {
+  if (!player.alive || player.trail.length > 0) return false
+  if (!inBounds(state, player.x, player.y)) return false
+  if (getCell(state, player.x, player.y).owner !== player.id) return false
+  if (player.bot) return state.time < player.calmUntil
+  return player.queued === null || state.time < player.calmUntil
+}
+
+function killPlayer(
+  state: GameState,
+  victim: Player,
+  text: string,
+  killer?: Player,
+  bountyText?: string,
+): void {
   if (!victim.alive) return
   dropPlayer(state, victim, text)
-  if (killer) payBounty(state, killer, victim)
+  if (killer) payBounty(state, killer, victim, true, bountyText)
 }
 
 function closeLoop(state: GameState, player: Player): void {
@@ -357,12 +369,22 @@ function commitStep(state: GameState, player: Player): void {
     (candidate) => candidate.alive && candidate.id !== player.id && candidate.x === nextX && candidate.y === nextY,
   )
   if (other) {
-    const humanInvolved = player.id === state.humanId || other.id === state.humanId
-    dropPlayer(state, player, humanInvolved ? `Head-on with ${other.name}` : `${player.name} collided`)
-    dropPlayer(state, other, humanInvolved ? `Head-on with ${player.name}` : `${other.name} collided`)
-    payBounty(state, player, other, false)
-    payBounty(state, other, player, false)
-    return
+    const attackerHome = isHomeMode(state, player)
+    const defenderHome = isHomeMode(state, other)
+    if (attackerHome && defenderHome) return
+    if (defenderHome && !attackerHome) {
+      killPlayer(state, other, `${player.name} caught you at home`, player, `You caught ${other.name} at home`)
+    } else if (attackerHome && !defenderHome) {
+      killPlayer(state, player, `${other.name} caught you at home`, other)
+      return
+    } else {
+      const humanInvolved = player.id === state.humanId || other.id === state.humanId
+      dropPlayer(state, player, humanInvolved ? `Head-on with ${other.name}` : `${player.name} collided`)
+      dropPlayer(state, other, humanInvolved ? `Head-on with ${player.name}` : `${other.name} collided`)
+      payBounty(state, player, other, false)
+      payBounty(state, other, player, false)
+      return
+    }
   }
 
   const nextCell = getCell(state, nextX, nextY)
@@ -370,9 +392,9 @@ function commitStep(state: GameState, player: Player): void {
     killPlayer(state, player, player.id === state.humanId ? 'You crossed your own trail' : `${player.name} looped into their trail`)
     return
   }
-  if (nextCell.trail) {
+  if (nextCell.trail && !isHomeMode(state, player)) {
     const victim = playerById(state, nextCell.trail)
-    if (victim) {
+    if (victim && !isHomeMode(state, victim)) {
       killPlayer(
         state,
         victim,
@@ -405,6 +427,13 @@ export function advanceCell(state: GameState, playerId: string): void {
   commitStep(state, player)
 }
 
+export function spawnAvailable(state: GameState): boolean {
+  for (let size = STARTING_TERRITORY_SIZE; size >= 2; size--) {
+    if (findOpenSquare(state, size)) return true
+  }
+  return false
+}
+
 function respawn(state: GameState, player: Player): void {
   for (let size = STARTING_TERRITORY_SIZE; size >= 2; size--) {
     const spot = findOpenSquare(state, size)
@@ -416,6 +445,22 @@ function respawn(state: GameState, player: Player): void {
     }
     return
   }
+}
+
+function checkVictory(state: GameState): void {
+  if (state.winnerId) return
+  const alive = state.players.filter((player) => player.alive)
+  if (alive.length !== 1) return
+  const dead = state.players.filter((player) => !player.alive)
+  if (dead.length === 0) return
+  if (dead.some((player) => state.time < player.respawnAt)) return
+  if (spawnAvailable(state)) return
+  state.winnerId = alive[0].id
+  pushEvent(state, {
+    type: 'respawn',
+    playerId: alive[0].id,
+    text: alive[0].id === state.humanId ? 'Victory' : `${alive[0].name} wins`,
+  })
 }
 
 function botBuild(state: GameState, bot: Player): void {
@@ -479,35 +524,22 @@ export function runCultureTick(state: GameState): void {
 
 function speeds(state: GameState): Map<string, number> {
   const forts = new Map<string, number[]>()
-  const barracks = new Map<string, number[]>()
-  for (const player of state.players) {
-    forts.set(player.id, [])
-    barracks.set(player.id, [])
-  }
+  for (const player of state.players) forts.set(player.id, [])
   for (const cell of state.cells) {
-    if (!cell.owner || !cell.building) continue
-    const culture = cell.cultures[cell.owner] ?? 0
-    if (cell.building === 'fortress') forts.get(cell.owner)?.push(culture)
-    if (cell.building === 'barracks') barracks.get(cell.owner)?.push(culture)
+    if (!cell.owner || cell.building !== 'fortress') continue
+    forts.get(cell.owner)?.push(cell.cultures[cell.owner] ?? 0)
   }
   const out = new Map<string, number>()
   for (const player of state.players) {
     if (!player.alive) continue
     const here = inBounds(state, player.x, player.y) ? getCell(state, player.x, player.y) : null
-    out.set(
-      player.id,
-      speedMultiplier({
-        onTerritory: here?.owner === player.id,
-        fortressCultures: forts.get(player.id) ?? [],
-        barracksCultures: barracks.get(player.id) ?? [],
-      }),
-    )
+    out.set(player.id, speedMultiplier(here?.owner === player.id, forts.get(player.id) ?? []))
   }
   return out
 }
 
 export function update(state: GameState, dt: number): void {
-  if (dt <= 0) return
+  if (dt <= 0 || state.winnerId) return
   state.time += dt
   state.pulse = Math.max(0, state.pulse - dt / 480)
 
@@ -544,6 +576,8 @@ export function update(state: GameState, dt: number): void {
       botBuild(state, player)
     }
   }
+
+  checkVictory(state)
 
   state.cultureAcc += dt
   let ticks = 0
@@ -619,6 +653,7 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     rng,
     events: [],
     incomes: {},
+    winnerId: null,
   }
 
   if (options.humanTerritory) {

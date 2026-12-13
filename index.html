@@ -31,8 +31,8 @@
     <section class="panel" id="help">
       <p><kbd>WASD</kbd> <kbd>Arrows</kbd> steer on the grid. No instant reverse.</p>
       <p>Leave home, loop back. The trail and everything it seals becomes yours.</p>
-      <p class="keys">Build <kbd>R</kbd><kbd>T</kbd><kbd>Y</kbd><kbd>F</kbd><kbd>G</kbd><kbd>H</kbd><kbd>V</kbd><kbd>B</kbd><kbd>N</kbd></p>
-      <p><kbd>Esc</kbd> closes the menu · <kbd>P</kbd> pauses</p>
+      <p class="keys">Build <kbd>R</kbd><kbd>T</kbd><kbd>Y</kbd><kbd>F</kbd><kbd>G</kbd><kbd>H</kbd></p>
+      <p><kbd>Esc</kbd> clears the brush · <kbd>P</kbd> pauses</p>
     </section>
     <figure class="panel" id="map-wrap">
       <figcaption class="eyebrow">Map</figcaption>
@@ -56,6 +56,14 @@
     <div id="toast" role="status"></div>
     <div id="death"></div>
     <div id="paused">Paused</div>
+    <div id="outcome" hidden>
+      <div class="outcome-card">
+        <p class="eyebrow">Square Civ</p>
+        <h2 id="outcome-title">Victory</h2>
+        <p id="outcome-body"></p>
+        <button id="restart" type="button">Play again</button>
+      </div>
+    </div>
     <button id="mute" type="button" aria-pressed="false">Sound on</button>
     <div id="dpad" aria-label="Move">
       <button type="button" data-dir="up">↑</button>

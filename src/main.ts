@@ -1,30 +1,18 @@
-import {
-  BASE_INCOME_PER_TILE_PER_SECOND,
-  BUILDING_STATS,
-  CULTURE_INCREMENT_PCT,
-  CULTURE_TICK_INTERVAL_MS,
-} from './config'
+import { CULTURE_INCREMENT_PCT, CULTURE_TICK_INTERVAL_MS } from './config'
 import {
   BUILDINGS,
   buildingCost,
   buildingDef,
   buildingForHotkey,
+  formatSpeedPercent,
   previewEffect,
   type BuildingId,
 } from './game/buildings'
 import { totalCulture } from './game/culture'
 import { DIR_GLYPH, Dir, headPoint, opposite, type Dir as DirValue } from './game/direction'
-import { guildAuraAmount, tileIncome, type EconomyConfig } from './game/economy'
-import { createGame, getCell, queueDirection, scoreboard, tryBuild, update } from './game/engine'
+import { createGame, getCell, queueDirection, scoreboard, spawnAvailable, tryBuild, update } from './game/engine'
 import { drawGame, drawMinimap } from './render/draw'
 import { iconSvg } from './render/icons'
-
-const ECON: EconomyConfig = {
-  baseIncomePerTile: BASE_INCOME_PER_TILE_PER_SECOND,
-  marketBonus: BUILDING_STATS.market.bonus,
-  mintPerSecond: BUILDING_STATS.mint.perSecond,
-  guildAura: BUILDING_STATS.guild.aura,
-}
 
 const MOVE: Record<string, DirValue> = {
   KeyW: Dir.Up,
@@ -43,13 +31,6 @@ const DPAD: Record<string, DirValue> = {
   down: Dir.Down,
   left: Dir.Left,
 }
-
-const NEIGHBORS = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-] as const
 
 function must<T extends Element>(selector: string): T {
   const node = document.querySelector(selector)
@@ -84,12 +65,13 @@ const toastEl = must<HTMLElement>('#toast')
 const deathEl = must<HTMLElement>('#death')
 const muteEl = must<HTMLButtonElement>('#mute')
 
-const state = createGame()
+let state = createGame()
+let brush: BuildingId | null = null
 const held = new Set<string>()
 let lastMove: string | null = null
 let paused = false
 let selected: { x: number; y: number } | null = null
-let detailId: BuildingId = 'market'
+let detailId: BuildingId = 'mint'
 let toastText = ''
 let toastUntil = 0
 let shake = 0
@@ -176,60 +158,29 @@ function pick(clientX: number, clientY: number): { x: number; y: number } | null
   return { x: cx, y: cy }
 }
 
-function ownedNeighbors(x: number, y: number): number {
-  let count = 0
-  for (const [dx, dy] of NEIGHBORS) {
-    const nx = x + dx
-    const ny = y + dy
-    if (nx < 0 || ny < 0 || nx >= state.cols || ny >= state.rows) continue
-    if (getCell(state, nx, ny).owner === 'you') count++
-  }
-  return count
+function clearBuild(): void {
+  brush = null
+  selected = null
 }
 
-function tileGold(x: number, y: number, building: BuildingId | null): number {
-  let aura = 0
-  for (const [dx, dy] of NEIGHBORS) {
-    const nx = x + dx
-    const ny = y + dy
-    if (nx < 0 || ny < 0 || nx >= state.cols || ny >= state.rows) continue
-    const neighbor = getCell(state, nx, ny)
-    if (neighbor.owner === 'you' && neighbor.building === 'guild') {
-      aura += guildAuraAmount(neighbor.cultures.you ?? 0, ECON)
-    }
-  }
-  return tileIncome(
-    {
-      x,
-      y,
-      owner: 'you',
-      culturePct: getCell(state, x, y).cultures.you ?? 0,
-      building,
-    },
-    aura,
-    ECON,
-  )
-}
-
-function build(id: BuildingId): void {
-  if (!selected) {
-    showToast('Click a tile you own first')
-    return
-  }
+function placeBrush(x: number, y: number): void {
+  if (!brush) return
   const human = state.players[0]
   if (!human.alive) return
-  const cell = getCell(state, selected.x, selected.y)
-  if (cell.owner !== 'you') {
-    selected = null
-    return
-  }
-  const cost = buildingCost(id)
-  if (human.money < cost) {
-    showToast(`Need ${cost} gold for ${buildingDef(id).name}`)
+  const cell = getCell(state, x, y)
+  if (cell.owner !== 'you') return
+  if (human.money < buildingCost(brush)) {
+    showToast(`Need ${buildingCost(brush)} gold`)
     tone(160, 0.09, 'sawtooth')
     return
   }
-  tryBuild(state, 'you', selected.x, selected.y, id)
+  tryBuild(state, 'you', x, y, brush)
+}
+
+function armBrush(id: BuildingId): void {
+  brush = id
+  detailId = id
+  if (selected) placeBrush(selected.x, selected.y)
 }
 
 function flushEvents(): void {
@@ -260,13 +211,15 @@ function syncHud(): void {
   goldEl.textContent = formatGold(human.money)
   const income = state.incomes.you ?? 0
   incomeEl.textContent = `+${income.toFixed(income >= 10 ? 1 : 2)}/s`
-  const speedNote = human.alive && Math.abs(human.speed - 1) > 0.01 ? ` · ×${human.speed.toFixed(2)} speed` : ''
-  holdEl.textContent = `${mine?.tiles ?? 0} tiles · ${formatPct(mine?.avgCulture ?? 0)} culture${speedNote}`
+  holdEl.textContent = `${mine?.tiles ?? 0} tiles · ${formatPct(mine?.avgCulture ?? 0)} culture · ${formatSpeedPercent(human.speed)}`
   const remain = Math.max(0, CULTURE_TICK_INTERVAL_MS - state.cultureAcc)
   const secs = Math.ceil(remain / 1000)
   clockEl.textContent = `Culture +${CULTURE_INCREMENT_PCT}% in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   const want = lastMove && held.has(lastMove) ? MOVE[lastMove] : null
-  if (!human.alive) headingEl.textContent = 'Respawning'
+  if (state.winnerId) headingEl.textContent = 'Game over'
+  else if (!human.alive && state.time >= human.respawnAt && !spawnAvailable(state)) {
+    headingEl.textContent = 'Waiting for open land'
+  } else if (!human.alive) headingEl.textContent = 'Respawning'
   else if (human.queued === null && human.trail.length === 0) {
     headingEl.textContent = `In home · press a key to leave`
   }
@@ -294,17 +247,30 @@ function syncHud(): void {
     ranksEl.append(item)
   }
 
-  if (!human.alive) {
-    const remainSec = Math.max(0, (human.respawnAt - state.time) / 1000)
+  if (!human.alive && !state.winnerId) {
     deathEl.replaceChildren()
     const title = document.createElement('div')
     title.textContent = human.lastDeath || 'Eliminated'
     const sub = document.createElement('span')
-    sub.textContent = `Respawn in ${remainSec.toFixed(1)}s`
+    if (state.time >= human.respawnAt && !spawnAvailable(state)) sub.textContent = 'Waiting for open land'
+    else sub.textContent = `Respawn in ${Math.max(0, (human.respawnAt - state.time) / 1000).toFixed(1)}s`
     deathEl.append(title, sub)
     deathEl.style.display = 'block'
   } else {
     deathEl.style.display = 'none'
+  }
+
+  const outcome = must<HTMLElement>('#outcome')
+  if (state.winnerId) {
+    const winner = state.players.find((player) => player.id === state.winnerId)
+    must<HTMLElement>('#outcome-title').textContent = state.winnerId === 'you' ? 'Victory' : 'Defeat'
+    must<HTMLElement>('#outcome-body').textContent =
+      state.winnerId === 'you'
+        ? 'You hold the field. Nobody else can respawn.'
+        : `${winner?.name ?? 'Someone'} holds the field. No spawn remains.`
+    outcome.hidden = false
+  } else {
+    outcome.hidden = true
   }
 
   const now = performance.now()
@@ -317,15 +283,21 @@ function syncHud(): void {
 }
 
 function syncMenu(): void {
-  const open = selected !== null
+  const open = brush !== null || selected !== null
   menuEl.classList.toggle('open', open)
   menuEl.setAttribute('aria-hidden', open ? 'false' : 'true')
   document.body.classList.toggle('building', open)
-  if (!selected) return
-  const cell = getCell(state, selected.x, selected.y)
-  const culture = cell.cultures.you ?? 0
-  menuTitle.textContent = `${selected.x}, ${selected.y}`
+  if (!open) return
+  const shown = detailId
+  const def = buildingDef(shown)
+  const culture = selected ? (getCell(state, selected.x, selected.y).cultures.you ?? 0) : 100
+  menuTitle.textContent = selected ? `${selected.x}, ${selected.y}` : def.name
+  must<HTMLElement>('#menu-kicker').textContent = brush ? `Brush · ${buildingDef(brush).name}` : 'Your tile'
   menuCulture.replaceChildren()
+  if (!selected) {
+    menuExisting.textContent = 'Click tiles you own.'
+  } else {
+    const cell = getCell(state, selected.x, selected.y)
   const entries = Object.entries(cell.cultures).sort((a, b) => b[1] - a[1])
   const colorOf = new Map(state.players.map((player) => [player.id, player.color]))
   for (const [id, pct] of entries) {
@@ -362,44 +334,24 @@ function syncMenu(): void {
     menuCulture.append(row)
   }
 
-  const neighbors = ownedNeighbors(selected.x, selected.y)
-  if (cell.building) {
-    const current = previewEffect(cell.building, culture)
-    menuExisting.textContent = `${buildingDef(cell.building).name} is built. ${current.scaledLabel}. ${neighbors} adjacent tiles you own. Replacing costs full price.`
-  } else {
-    menuExisting.textContent = `Empty. Your culture here is ${formatPct(culture)}. ${neighbors} adjacent tiles you own.`
+    menuExisting.textContent = cell.building ? buildingDef(cell.building).name : 'Empty'
   }
 
   for (const button of menuGrid.querySelectorAll<HTMLButtonElement>('button')) {
     const id = button.dataset.build as BuildingId
     button.classList.toggle('poor', state.players[0].money < buildingCost(id))
-    button.classList.toggle('on', id === detailId)
+    button.classList.toggle('on', id === brush)
   }
 
-  const def = buildingDef(detailId)
-  const preview = previewEffect(detailId, culture)
-  const nowGold = tileGold(selected.x, selected.y, cell.building)
-  const nextGold = tileGold(selected.x, selected.y, detailId)
+  const preview = previewEffect(shown, selected ? culture : 100)
   menuDetail.replaceChildren()
   const title = document.createElement('p')
   const name = document.createElement('strong')
-  name.textContent = `${def.name} · ${buildingCost(detailId)} gold`
+  name.textContent = `${def.name} · ${buildingCost(shown)}`
   title.append(name)
-  const blurb = document.createElement('p')
-  blurb.textContent = def.blurb
-  const base = document.createElement('p')
-  base.textContent = preview.baseLabel
-  const scaled = document.createElement('p')
-  scaled.textContent = preview.scaledLabel
-  const money = document.createElement('p')
-  if (cell.building && cell.building !== detailId) {
-    money.textContent = `Replacing ${buildingDef(cell.building).name} changes this tile from ${nowGold.toFixed(2)}/s to ${nextGold.toFixed(2)}/s.`
-  } else if (cell.building === detailId) {
-    money.textContent = `${def.name} is already here. This tile earns ${nowGold.toFixed(2)}/s.`
-  } else {
-    money.textContent = `This tile earns ${nowGold.toFixed(2)}/s. With ${def.name}: ${nextGold.toFixed(2)}/s.`
-  }
-  menuDetail.append(title, blurb, base, scaled, money)
+  const effect = document.createElement('p')
+  effect.textContent = selected ? preview.scaledLabel : preview.baseLabel
+  menuDetail.append(title, effect)
 }
 
 function frame(now: number): void {
@@ -441,12 +393,12 @@ for (const building of BUILDINGS) {
   button.addEventListener('focus', () => {
     detailId = building.id
   })
-  button.addEventListener('click', () => build(building.id))
+  button.addEventListener('click', () => armBrush(building.id))
   menuGrid.append(button)
 }
 
 must<HTMLButtonElement>('#menu-close').addEventListener('click', () => {
-  selected = null
+  clearBuild()
 })
 
 canvas.addEventListener('click', (event) => {
@@ -454,11 +406,12 @@ canvas.addEventListener('click', (event) => {
   const cell = pick(event.clientX, event.clientY)
   const human = state.players[0]
   if (!cell || !human.alive || getCell(state, cell.x, cell.y).owner !== 'you') {
-    selected = null
+    clearBuild()
     return
   }
   selected = cell
-  detailId = getCell(state, cell.x, cell.y).building ?? detailId
+  if (!brush && getCell(state, cell.x, cell.y).building) detailId = getCell(state, cell.x, cell.y).building ?? detailId
+  if (brush) placeBrush(cell.x, cell.y)
 })
 
 canvas.addEventListener('contextmenu', (event) => event.preventDefault())
@@ -477,7 +430,7 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.repeat) return
   if (event.code === 'Escape') {
-    selected = null
+    clearBuild()
     return
   }
   if (event.code === 'KeyP') {
@@ -487,7 +440,7 @@ window.addEventListener('keydown', (event) => {
     return
   }
   const building = buildingForHotkey(event.code)
-  if (building) build(building)
+  if (building) armBrush(building)
 })
 
 window.addEventListener('keyup', (event) => {
@@ -527,6 +480,18 @@ window.addEventListener('blur', () => held.clear())
 
 paintMute()
 resize()
-showToast('WASD or arrows. Loop back onto your land to capture. Click a tile you own to build.', 6500)
+must<HTMLButtonElement>('#restart').addEventListener('click', () => {
+  state = createGame()
+  brush = null
+  selected = null
+  detailId = 'mint'
+  paused = false
+  document.body.classList.remove('paused')
+  const origin = headPoint(state.players[0])
+  camX = origin.x + 0.5
+  camY = origin.y + 0.5
+})
+
+showToast('WASD or arrows. R T Y F G H selects a building, then click your tiles.', 6500)
 let last = performance.now()
 requestAnimationFrame(frame)

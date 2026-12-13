@@ -3,9 +3,8 @@ import { incomeByPlayer, type IncomeTile } from '../src/game/economy'
 
 const cfg = {
   baseIncomePerTile: 2,
-  marketBonus: 1,
   mintPerSecond: 4,
-  guildAura: 0.5,
+  tradingPostPerNeutral: 2,
 }
 
 function tile(
@@ -27,13 +26,20 @@ describe('income scaling', () => {
     expect(incomeByPlayer([tile(0, 0, null, 0)], 1, 1, cfg).A ?? 0).toBe(0)
   })
 
-  it('adds a market bonus that itself scales with culture', () => {
-    const at100 = incomeByPlayer([tile(0, 0, 'A', 100, 'market')], 1, 1, cfg).A
-    const at20 = incomeByPlayer([tile(0, 0, 'A', 20, 'market')], 1, 1, cfg).A
-    // base 2 + market (base * 1 * culture)
-    expect(at100).toBeCloseTo(4, 5)
-    expect(at20).toBeCloseTo(0.48, 5)
-    expect(at20 / 0.4).toBeLessThan(at100 / 2)
+  it('pays a trading post for each adjacent neutral tile, scaled by culture', () => {
+    const tiles = [
+      tile(1, 1, 'A', 100, 'trading-post'),
+      tile(2, 1, 'A', 100),
+      tile(1, 2, 'B', 100),
+    ]
+    const at100 = incomeByPlayer(tiles, 3, 3, cfg).A
+    const lowTiles = [{ ...tiles[0], culturePct: 20 }, tiles[1], tiles[2]]
+    const at20 = incomeByPlayer(lowTiles, 3, 3, cfg).A
+    // (1,1) has two in-bounds neighbors missing from the list, so they are neutral.
+    // 100%: base 2 + 2 neutrals * 2. The owned neighbor adds its own base 2.
+    expect(at100).toBeCloseTo(2 + 4 + 2, 5)
+    // 20% post: base 0.4 + 2 * 0.2 * 2 = 1.2, plus the other owned tile's base 2.
+    expect(at20).toBeCloseTo(1.2 + 2, 5)
   })
 
   it('adds flat mint income scaled by culture and ignores other players', () => {
@@ -47,16 +53,10 @@ describe('income scaling', () => {
     expect(incomes.B).toBeCloseTo(2 + 4, 5)
   })
 
-  it('lets a guild pay its aura to adjacent owned tiles, scaled by the guild tile culture', () => {
-    const tiles = [
-      tile(0, 0, 'A', 100, 'guild'),
-      tile(1, 0, 'A', 100),
-      tile(2, 0, 'A', 50),
-      tile(0, 1, 'B', 100),
-    ]
+  it('does not pay a neighbor just for standing next to a mint', () => {
+    const tiles = [tile(0, 0, 'A', 100, 'mint'), tile(1, 0, 'A', 100), tile(0, 1, 'B', 100)]
     const incomes = incomeByPlayer(tiles, 3, 2, cfg)
-    // Guild tile: base 2, no self aura. Neighbor (1,0): base 2 + 0.5. (2,0) is not adjacent.
-    expect(incomes.A).toBeCloseTo(2 + 2.5 + 1, 5)
+    expect(incomes.A).toBeCloseTo(2 + 4 + 2, 5)
     expect(incomes.B).toBeCloseTo(2, 5)
   })
 })

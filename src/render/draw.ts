@@ -63,29 +63,24 @@ export function drawGame(ctx: CanvasRenderingContext2D, state: GameState, camera
       const px = sx(x) + gap / 2
       const py = sy(y) + gap / 2
       const outer = cellSize - gap
-      const lead = cell.owner ? { id: cell.owner, pct: cell.cultures[cell.owner] ?? 0 } : dominant(cell.cultures)
-      if (!lead) {
+      const majority = dominant(cell.cultures)
+      if (!majority) {
         ctx.fillStyle = mix(PAPER, VOID, 0.55)
         ctx.fillRect(px, py, outer, outer)
-        continue
-      }
-      const rgb = colors.get(lead.id) ?? [180, 180, 180]
-      const pct = Math.max(0, Math.min(100, lead.pct))
-      if (!cell.owner) {
-        ctx.fillStyle = mix(VOID, rgb, 0.1 + 0.2 * (pct / 100))
+      } else {
+        const rgb = colors.get(majority.id) ?? [180, 180, 180]
+        const pct = Math.max(0, Math.min(100, majority.pct))
+        const presence = cell.owner ? 0.34 + 0.58 * (pct / 100) : 0.12 + 0.28 * (pct / 100)
+        ctx.fillStyle = mix(VOID, rgb, presence + pulse * 0.05)
         ctx.fillRect(px, py, outer, outer)
-        continue
       }
-      ctx.fillStyle = mix(VOID, rgb, 0.36 + 0.34 * (pct / 100) + pulse * 0.06)
-      ctx.fillRect(px, py, outer, outer)
-      const grow = 0.3 + 0.7 * (pct / 100)
-      const inner = outer * grow
-      const inset = (outer - inner) / 2
-      ctx.fillStyle = mix(VOID, rgb, 0.48 + 0.52 * (pct / 100) + pulse * 0.08)
-      ctx.fillRect(px + inset, py + inset, inner, inner)
-      ctx.strokeStyle = `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${0.28 + 0.7 * (pct / 100)})`
-      ctx.lineWidth = 1
-      ctx.strokeRect(px + 0.5, py + 0.5, outer - 1, outer - 1)
+      if (cell.owner) {
+        const rgb = colors.get(cell.owner) ?? [232, 220, 180]
+        ctx.strokeStyle = `rgb(${rgb[0]} ${rgb[1]} ${rgb[2]})`
+        ctx.lineWidth = Math.max(2, cellSize * 0.09)
+        const inset = ctx.lineWidth / 2
+        ctx.strokeRect(px + inset, py + inset, outer - ctx.lineWidth, outer - ctx.lineWidth)
+      }
     }
   }
 

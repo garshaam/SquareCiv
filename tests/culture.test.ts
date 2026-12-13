@@ -134,36 +134,54 @@ describe('applyCultureGrowth', () => {
     expect(cells[1].cultures).toEqual({ B: 40 })
   })
 
-  it('scales shrine, academy, and monument effects by pre-tick culture', () => {
-    // cols = 4
-    // shrine (80%) | empty | academy (50%) | owned neighbor (10%)
-    // monument     | enemy | empty         | empty
-    const cells: CultureCell[] = [
-      { owner: 'A', cultures: { A: 80 }, building: 'shrine' },
-      { owner: null, cultures: {}, building: null },
-      { owner: 'A', cultures: { A: 50 }, building: 'academy' },
-      { owner: 'A', cultures: { A: 10 }, building: null },
-      { owner: 'A', cultures: { A: 40, B: 60 }, building: 'monument' },
-      { owner: 'B', cultures: { B: 20 }, building: null },
-      { owner: null, cultures: {}, building: null },
-      { owner: null, cultures: {}, building: null },
-    ]
-    applyCultureGrowth(cells, 4)
+  it('spreads academy culture across radius 2 and stops at radius 3', () => {
+    const cells: CultureCell[] = Array.from({ length: 20 }, () => ({
+      owner: null as string | null,
+      cultures: {},
+      building: null as string | null,
+    }))
+    const at = (x: number, y: number) => cells[y * 5 + x]
+    at(2, 0).owner = 'A'
+    at(2, 0).cultures = { A: 50 }
+    at(2, 0).building = 'academy'
+    for (const [x, y] of [
+      [2, 1],
+      [2, 2],
+      [2, 3],
+      [0, 0],
+    ] as const) {
+      at(x, y).owner = 'A'
+      at(x, y).cultures = { A: 10 }
+    }
+    applyCultureGrowth(cells, 5)
+    expect(at(2, 0).cultures.A).toBe(60)
+    expect(at(2, 1).cultures.A).toBe(22)
+    expect(at(2, 2).cultures.A).toBe(22)
+    expect(at(0, 0).cultures.A).toBe(22)
+    expect(at(2, 3).cultures.A).toBe(20)
+  })
 
-    // 80 + base 10 + shrine extra 8 (10 * 80%).
-    expect(cells[0].cultures.A).toBe(98)
-    // Academy grows on its own and does not spread onto itself.
-    expect(cells[2].cultures.A).toBe(60)
-    // Neighbor gains 10, plus 2 spread from the academy at 50% culture.
-    expect(cells[3].cultures.A).toBe(22)
-    expect(cells[1].owner).toBeNull()
-    expect(cells[1].cultures).toEqual({})
-    // Enemy tile grows its own culture and is not converted by A's academy.
-    expect(cells[5].cultures).toEqual({ B: 30 })
+  it('converts foreign culture on owned tiles inside the monument radius', () => {
+    const cells: CultureCell[] = Array.from({ length: 21 }, () => ({
+      owner: null as string | null,
+      cultures: {},
+      building: null as string | null,
+    }))
+    const at = (x: number, y: number) => cells[y * 7 + x]
+    at(2, 1).owner = 'A'
+    at(2, 1).cultures = { A: 40, B: 60 }
+    at(2, 1).building = 'monument'
+    at(2, 0).owner = 'A'
+    at(2, 0).cultures = { A: 20, B: 40 }
+    at(5, 1).owner = 'A'
+    at(5, 1).cultures = { A: 20, B: 40 }
+    applyCultureGrowth(cells, 7)
 
-    // Monument grows first (40+10 against 60 → 50/50), then converts 8 * 40% = 3.2.
-    expect(cells[4].cultures.A).toBeCloseTo(53.2, 5)
-    expect(cells[4].cultures.B).toBeCloseTo(46.8, 5)
-    expect(totalCulture(cells[4].cultures)).toBeCloseTo(100, 5)
+    expect(at(2, 1).cultures.A).toBeCloseTo(53.2, 5)
+    expect(at(2, 1).cultures.B).toBeCloseTo(46.8, 5)
+    expect(at(2, 0).cultures.A).toBeCloseTo(33.2, 5)
+    expect(at(2, 0).cultures.B).toBeCloseTo(36.8, 5)
+    expect(at(5, 1).cultures.A).toBe(30)
+    expect(at(5, 1).cultures.B).toBe(40)
   })
 })

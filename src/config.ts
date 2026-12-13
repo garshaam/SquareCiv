@@ -41,7 +41,7 @@ export const BOT_COUNT = 6
 export const RESPAWN_DELAY_MS = 3_000
 /** Fraction of carried gold kept after an elimination. */
 export const DEATH_MONEY_KEPT = 0.6
-/** Respawn keeps enough gold to buy the cheapest building (Market). */
+/** Small gold stipend after elimination. Building prices are far above this. */
 export const RESPAWN_MONEY_FLOOR = 40
 
 export const HUMAN_NAME = 'You'
@@ -67,32 +67,26 @@ export const BOT_ROSTER = [
 ] as const
 
 /**
- * Building magnitudes are the effect at 100% culture on the tile.
+ * Building magnitudes are the effect at 100% culture on the building's tile.
  * At 20% culture a building produces a fifth of that.
+ * Costs are 10× the previous roster. Academy and Monument cost more than
+ * that again because their aura covers every owned tile in a Chebyshev radius.
  *
- * market.bonus      Extra fraction of that tile's base income. 1.5 → the
- *                   tile earns base * (1 + 1.5 * culture) .
- * mint.perSecond    Flat gold per second.
- * guild.aura        Flat gold per second added to each adjacent owned tile.
- * shrine.extraCulture   Extra culture points added on each culture tick.
- * academy.spread    Culture points pushed to each adjacent owned tile per tick.
- * monument.convert  Culture points converted from other players per tick.
- * fortress.speedBonus   Added to move speed while standing on your own land.
- * barracks.speedBonus   Added to move speed while you are trailing.
- * barracks.killGold     Gold gained when you eliminate another player.
- * beacon.goldPerTile    Bonus gold for every tile closed in a capture.
- * maxSpeedBonus         Cap on stacked fortress or barracks speed.
+ * mint.perSecond              Flat gold per second on this tile.
+ * tradingPost.perNeutral      Gold per second for each adjacent unowned tile.
+ * academy.spread / radius     Culture points pushed to each owned tile in radius.
+ * monument.convert / radius   Foreign culture converted on each owned tile in radius.
+ * fortress.speedBonus         Added to move speed while standing on your own land.
+ * beacon.goldPerTile          Bonus gold for every tile closed in a capture.
+ * maxSpeedBonus               Cap on stacked fortress speed.
  */
 export const BUILDING_STATS = {
-  market: { cost: 35, bonus: 1.5 },
-  mint: { cost: 55, perSecond: 4 },
-  guild: { cost: 75, aura: 0.5 },
-  shrine: { cost: 45, extraCulture: 10 },
-  academy: { cost: 110, spread: 4 },
-  monument: { cost: 130, convert: 8 },
-  fortress: { cost: 70, speedBonus: 0.2 },
-  beacon: { cost: 40, goldPerTile: 2 },
-  barracks: { cost: 80, speedBonus: 0.14, killGold: 36 },
+  mint: { cost: 550, perSecond: 4 },
+  tradingPost: { cost: 650, perNeutral: 1.75 },
+  academy: { cost: 2_200, spread: 4, radius: 2 },
+  monument: { cost: 2_800, convert: 8, radius: 2 },
+  fortress: { cost: 700, speedBonus: 0.2 },
+  beacon: { cost: 400, goldPerTile: 2 },
   maxSpeedBonus: 0.5,
 } as const
 

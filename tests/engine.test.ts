@@ -2,17 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { BUILDING_STATS } from '../src/config'
 import { totalCulture } from '../src/game/culture'
 import { BOT_COUNT } from '../src/config'
+import { RESPAWN_DELAY_MS } from '../src/config'
 import {
   Dir,
   advanceCell,
   createGame,
   getCell,
   incomePerSecond,
+  isHomeMode,
   queueDirection,
   runCultureTick,
   tryBuild,
   update,
 } from '../src/game/engine'
+import type { Player } from '../src/game/types'
 
 /** Queue `next` before stepping so the turn is adopted on this grid point, after the current cell is entered. */
 function step(state: ReturnType<typeof createGame>, next: Dir | null = null): void {
@@ -140,23 +143,128 @@ describe('trail capture integration', () => {
   })
 })
 
+function foe(over: Partial<Player> = {}): Player {
+  return {
+    id: 'foe',
+    name: 'Foe',
+    color: '#ff5d73',
+    bot: false,
+    alive: true,
+    x: 4,
+    y: 1,
+    dir: Dir.Left,
+    queued: Dir.Left,
+    progress: 0,
+    speed: 1,
+    trail: [],
+    money: 50,
+    kills: 0,
+    deaths: 0,
+    respawnAt: 0,
+    calmUntil: 0,
+    lastDeath: '',
+    brain: {
+      mode: 'raid',
+      stage: 2,
+      left: 0,
+      side: 0,
+      turn: 1,
+      cooldown: 0,
+      panic: 8,
+      aggressive: true,
+      lastBuild: 0,
+    },
+    ...over,
+  }
+}
+
+describe('home mode combat', () => {
+  it('lets an active player eliminate someone sheltered at home without dying', () => {
+    const state = createGame({
+      cols: 8,
+      rows: 8,
+      botCount: 0,
+      humanStart: { x: 1, y: 1 },
+      humanDir: Dir.Right,
+      humanTerritory: [
+        { x: 1, y: 1 },
+        { x: 2, y: 1 },
+      ],
+    })
+    const human = state.players[0]
+    expect(isHomeMode(state, human)).toBe(true)
+    state.players.push(foe({ x: 2, y: 1 }))
+    advanceCell(state, 'foe')
+    expect(human.alive).toBe(false)
+    expect(state.players[1].alive).toBe(true)
+    expect(state.players[1].kills).toBe(1)
+    expect(human.kills).toBe(0)
+  })
+
+  it('does not let a sheltered player cut a trail', () => {
+    const state = createGame({
+      cols: 8,
+      rows: 8,
+      botCount: 0,
+      humanStart: { x: 1, y: 1 },
+      humanDir: Dir.Right,
+      humanTerritory: [
+        { x: 1, y: 1 },
+        { x: 2, y: 1 },
+      ],
+    })
+    state.players.push(foe({ x: 5, y: 5, dir: Dir.Right, queued: Dir.Right }))
+    getCell(state, 2, 1).trail = 'foe'
+    state.players[1].trail = [{ x: 2, y: 1 }]
+    advanceCell(state, 'you')
+    expect(state.players[0].alive).toBe(true)
+    expect(state.players[1].alive).toBe(true)
+    expect(state.players[0].kills).toBe(0)
+    expect(getCell(state, 2, 1).trail).toBe('foe')
+  })
+})
+
+describe('spawn and victory', () => {
+  it('waits when no square is free, then ends once only one player can exist', () => {
+    const cells = []
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) cells.push({ x, y })
+    }
+    const state = createGame({
+      cols: 4,
+      rows: 4,
+      botCount: 0,
+      humanStart: { x: 1, y: 1 },
+      humanDir: Dir.Right,
+      humanTerritory: cells,
+    })
+    state.players.push(foe({ x: 0, y: 0, dir: Dir.Left, queued: Dir.Left }))
+    advanceCell(state, 'foe')
+    expect(state.players[1].alive).toBe(false)
+    expect(state.winnerId).toBeNull()
+    update(state, RESPAWN_DELAY_MS + 30)
+    expect(state.players[1].alive).toBe(false)
+    expect(state.winnerId).toBe('you')
+  })
+})
+
 describe('buildings and growth in the simulation', () => {
-  it('places a market on owned land and raises income', () => {
+  it('places a mint on owned land and raises income', () => {
     const state = createGame({
       cols: 6,
       rows: 6,
       botCount: 0,
-      startingMoney: 100,
+      startingMoney: 1000,
       humanStart: { x: 2, y: 2 },
       humanTerritory: [{ x: 2, y: 2 }],
     })
     const before = incomePerSecond(state, 'you')
-    const placed = tryBuild(state, 'you', 2, 2, 'market')
+    const placed = tryBuild(state, 'you', 2, 2, 'mint')
     expect(placed).toBe(true)
-    expect(getCell(state, 2, 2).building).toBe('market')
-    expect(state.players[0].money).toBeCloseTo(100 - BUILDING_STATS.market.cost, 5)
+    expect(getCell(state, 2, 2).building).toBe('mint')
+    expect(state.players[0].money).toBeCloseTo(1000 - BUILDING_STATS.mint.cost, 5)
     expect(incomePerSecond(state, 'you')).toBeGreaterThan(before)
-    expect(tryBuild(state, 'you', 0, 0, 'shrine')).toBe(false)
+    expect(tryBuild(state, 'you', 0, 0, 'beacon')).toBe(false)
   })
 
   it('runs a seeded match with bots without falling over', () => {

@@ -62,4 +62,6 @@ export interface GameState {
   rng: () => number
   events: GameEvent[]
   incomes: Record<string, number>
+  /** Set when one player remains and nobody else has a legal spawn. */
+  winnerId: string | null
 }

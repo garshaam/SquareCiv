@@ -22,33 +22,30 @@ You are always moving. **WASD** or the **arrow keys** queue a turn that lands on
 - Stepping outside leaves a trail. Crossing **your own trail** eliminates you. Crossing **someone else's trail** eliminates them.
 - Return to your own land and the trail, plus every square it fully encloses, becomes yours. The map border is fatal.
 - The edge of the arena is a wall. Touching it eliminates you.
-- Click any tile you own to open the build menu. **Esc**, or a click on land you do not own, closes it. **P** pauses.
+- Press a build key to arm a brush, then click tiles you own. **Esc**, or a click on land you do not own, clears the brush. **P** pauses.
+- Click a tile you own to read its culture breakdown. With a brush armed, that click also builds.
 
 ### Build hotkeys
 
-The menu is a 3×3 grid. These keys never overlap movement:
+Six buildings in a 3×2 grid. These keys never overlap movement:
 
 | | | |
 | --- | --- | --- |
-| **R** Market | **T** Mint | **Y** Guild |
-| **F** Shrine | **G** Academy | **H** Monument |
-| **V** Fortress | **B** Beacon | **N** Barracks |
+| **R** Mint | **T** Trading Post | **Y** Academy |
+| **F** Monument | **G** Fortress | **H** Beacon |
 
-Costs and magnitudes are in `src/config.ts`. Every building effect is multiplied by the controlling culture on **that** tile (`effect = base × culture% / 100`). The menu shows the base at 100% culture and the scaled value on the selected tile.
+Costs and magnitudes are in `src/config.ts`. Every building effect is multiplied by the controlling culture on **that** tile (`effect = base × culture% / 100`).
 
 | Building | Role |
 | --- | --- |
-| Market | Multiplies this tile's base income |
-| Mint | Flat gold per second from this tile |
-| Guild | Gold per second for each adjacent tile you own |
-| Shrine | Extra culture on this tile each growth tick |
-| Academy | Pushes your culture into adjacent tiles you own |
-| Monument | Converts foreign culture on this tile into yours |
-| Fortress | Move faster while you are on your own land (stacks, then caps) |
-| Beacon | Bonus gold for each tile closed in a capture |
-| Barracks | Move faster while trailing, and gold when you eliminate someone |
+| Mint | Gold per second on this tile |
+| Trading Post | Gold per second for each adjacent neutral tile |
+| Academy | Culture each minute on owned tiles in radius 2 |
+| Monument | Converts foreign culture on owned tiles in radius 2 |
+| Fortress | Move speed on your land (stacks, then caps) |
+| Beacon | Gold per tile when a loop closes |
 
-You can replace a building by paying the new cost. The old one is demolished. Bots build on empty land they own.
+Replacing a building costs the full new price. Bots build on empty land they own.
 
 ## Culture
 
@@ -58,13 +55,15 @@ Every square stores a culture percent per player. The total on a square stays be
 - While you hold a square, your share grows by `CULTURE_INCREMENT_PCT` (default **10%**) every `CULTURE_TICK_INTERVAL_MS` (default **60 seconds**). The HUD counts down to the next tick.
 - If a gain or a conquest would push the total over 100%, your new share is kept and older cultures shrink in proportion. History is not wiped.
 - Taking a square that already has culture **adds** the initial percent on top of that history, then rebalances if needed.
-- The inner square on each tile grows with the controller's culture. Faint color on empty land is culture left behind after an elimination. Select a tile you own to read every player's exact percent.
+- A tile's **border** is the de-jure owner's color. Its **fill** is whoever has the highest culture percent, brighter as that percent rises. Faint fill with no border is culture left after an elimination. Select a tile you own to read every player's exact percent.
 
 Income from a tile is `BASE_INCOME_PER_TILE_PER_SECOND × culture% / 100`, plus whatever buildings apply. A thinly held tile earns little; a devoted one earns much more, and the buildings on it do too.
 
 ## Elimination and respawn
 
-Dying releases your territory and removes buildings on it. Culture percents stay on those squares. You keep `DEATH_MONEY_KEPT` of your gold (and at least `RESPAWN_MONEY_FLOOR`, enough for a Market), then respawn on a fresh block after `RESPAWN_DELAY_MS`. For a short calm after each spawn you move slowly, and until you press a direction you turn to stay inside that home.
+Dying releases your territory and removes buildings on it. Culture percents stay on those squares. You keep `DEATH_MONEY_KEPT` of your gold (and at least `RESPAWN_MONEY_FLOOR`), then respawn on a fresh block after `RESPAWN_DELAY_MS` if a clear square exists. If it does not, you wait. When only one player is alive and nobody else can spawn, the match ends.
+
+Until you press a direction you stay inside your new home. In that home state, and during the short calm after spawn, other players can eliminate you by running into you, and you cannot eliminate them.
 
 Bots expand, close loops, and occasionally build. They have their own colors and names.
 

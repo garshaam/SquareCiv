@@ -15,9 +15,10 @@ export interface CultureCell {
 
 export interface GrowthRules {
   increment: number
-  shrineExtra: number
   academySpread: number
+  academyRadius: number
   monumentConvert: number
+  monumentRadius: number
 }
 
 const FULL = 10_000
@@ -131,16 +132,17 @@ export function conquerSquare(
 export function defaultGrowthRules(): GrowthRules {
   return {
     increment: CULTURE_INCREMENT_PCT,
-    shrineExtra: BUILDING_STATS.shrine.extraCulture,
     academySpread: BUILDING_STATS.academy.spread,
+    academyRadius: BUILDING_STATS.academy.radius,
     monumentConvert: BUILDING_STATS.monument.convert,
+    monumentRadius: BUILDING_STATS.monument.radius,
   }
 }
 
 /**
- * One culture tick. Growth, shrine bonus, and academy spread use the culture
- * from before this tick, then monuments convert foreign culture.
- * Only the current owner of a square receives growth.
+ * One culture tick. Base growth uses pre-tick culture. An academy adds that
+ * same pre-tick spread to every tile its owner holds inside the radius.
+ * A monument then converts foreign culture on those tiles, including its own.
  */
 export function applyCultureGrowth(
   cells: CultureCell[],
@@ -154,45 +156,46 @@ export function applyCultureGrowth(
     building: cell.building,
   }))
   const gain = new Float64Array(cells.length)
-  const convert: { index: number; amount: number; owner: string }[] = []
+  const convert = new Float64Array(cells.length)
 
-  const neighbor = (index: number, dx: number, dy: number): number => {
-    const x = (index % cols) + dx
-    const y = Math.floor(index / cols) + dy
-    if (x < 0 || y < 0 || x >= cols || y >= rows) return -1
-    return y * cols + x
+  const within = (index: number, radius: number, visit: (next: number) => void) => {
+    const x = index % cols
+    const y = Math.floor(index / cols)
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (dx === 0 && dy === 0) continue
+        if (Math.max(Math.abs(dx), Math.abs(dy)) > radius) continue
+        const nx = x + dx
+        const ny = y + dy
+        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue
+        visit(ny * cols + nx)
+      }
+    }
   }
 
   for (let i = 0; i < snapshot.length; i++) {
     const cell = snapshot[i]
     if (!cell.owner) continue
     const scaled = (base: number) => Math.round(base * cell.pct) / 100
-    let amount = rules.increment
-    if (cell.building === 'shrine') amount += scaled(rules.shrineExtra)
-    gain[i] += amount
+    gain[i] += rules.increment
 
     if (cell.building === 'academy') {
       const spread = scaled(rules.academySpread)
       if (spread > 0) {
-        for (const [dx, dy] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ] as const) {
-          const next = neighbor(i, dx, dy)
-          if (next < 0) continue
+        within(i, rules.academyRadius, (next) => {
           if (snapshot[next].owner === cell.owner) gain[next] += spread
-        }
+        })
       }
     }
 
     if (cell.building === 'monument') {
-      convert.push({
-        index: i,
-        amount: scaled(rules.monumentConvert),
-        owner: cell.owner,
-      })
+      const amount = scaled(rules.monumentConvert)
+      if (amount > 0) {
+        convert[i] += amount
+        within(i, rules.monumentRadius, (next) => {
+          if (snapshot[next].owner === cell.owner) convert[next] += amount
+        })
+      }
     }
   }
 
@@ -201,8 +204,9 @@ export function applyCultureGrowth(
     if (!owner || gain[i] <= 0) continue
     cells[i].cultures = addCulture(cells[i].cultures, owner, gain[i])
   }
-  for (const item of convert) {
-    const cell = cells[item.index]
-    cell.cultures = convertCulture(cell.cultures, item.owner, item.amount)
+  for (let i = 0; i < cells.length; i++) {
+    const owner = snapshot[i].owner
+    if (!owner || convert[i] <= 0) continue
+    cells[i].cultures = convertCulture(cells[i].cultures, owner, convert[i])
   }
 }
