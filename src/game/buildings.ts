@@ -100,13 +100,8 @@ export function previewEffect(id: BuildingId, culturePct: number): EffectPreview
       }
     }
     case 'academy': {
-      const scaledNumber = BUILDING_STATS.academy.spread * scale
-      const convert = BUILDING_STATS.academy.convert * scale
-      return {
-        scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.academy.spread, 0)}% · convert ${num(BUILDING_STATS.academy.convert, 0)} · r${BUILDING_STATS.academy.radius}`,
-        scaledLabel: `+${num(scaledNumber)}% · convert ${num(convert)} · r${BUILDING_STATS.academy.radius}`,
-      }
+      const label = `+${num(BUILDING_STATS.academy.spread, 0)}% · convert ${num(BUILDING_STATS.academy.convert, 0)} · r${BUILDING_STATS.academy.radius}`
+      return { scaledNumber: BUILDING_STATS.academy.spread, baseLabel: label, scaledLabel: label }
     }
     case 'fortress': {
       const scaledNumber = BUILDING_STATS.fortress.speedBonus * scale

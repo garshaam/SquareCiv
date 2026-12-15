@@ -40,7 +40,7 @@ Costs and magnitudes are in `src/config.ts`. Every building effect is multiplied
 | --- | --- |
 | Mint | +gold/s on this tile |
 | Trading Post | +gold/s from adjacent neutral tiles; 2–3 neighbors pay faster than a mint |
-| Academy | +culture and converts foreign culture in radius 2 |
+| Academy | Full +culture and convert in radius 2, even at 0% culture |
 | Fortress | +speed on your land |
 | Barracks | +speed on neutral and enemy land |
 | Beacon | +gold per captured tile |

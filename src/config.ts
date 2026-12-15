@@ -78,8 +78,10 @@ export const BOT_ROSTER = [
  *                             neutral tiles. Not linear: 3 neighbors pays
  *                             back twice as fast as a mint, 2 about 50% faster,
  *                             1 slower than a mint, 0 nothing.
- * academy.spread              Extra culture points per minute on each owned tile in radius.
- * academy.convert             Foreign culture converted per minute on those tiles, and on this one.
+ * academy.spread              Culture points added per minute on each owned tile in radius.
+ *                             Always the full amount. Does not scale with culture.
+ * academy.convert             Foreign culture converted per minute on those tiles and this one.
+ *                             Always the full amount. Does not scale with culture.
  * fortress.speedBonus         Speed added while on your own land.
  * barracks.speedBonus         Speed added on neutral and enemy land.
  * beacon.goldPerTile          Gold per captured tile at 100% culture.

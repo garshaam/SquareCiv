@@ -118,9 +118,10 @@ describe('culture-scaled effects', () => {
     expect(previewEffect('beacon', 40).scaledNumber).toBeCloseTo(BUILDING_STATS.beacon.goldPerTile * 0.4, 5)
     expect(previewEffect('academy', 100).scaledNumber).toBeCloseTo(BUILDING_STATS.academy.spread, 5)
 
-    const low = previewEffect('academy', 20)
+    const low = previewEffect('academy', 0)
     const high = previewEffect('academy', 100)
-    expect(high.scaledNumber).toBeGreaterThan(low.scaledNumber)
+    expect(low.scaledNumber).toBe(high.scaledNumber)
+    expect(low.scaledLabel).toBe(high.baseLabel)
     expect(high.baseLabel).toContain('r2')
     expect(low.scaledLabel.length).toBeLessThan(40)
   })

@@ -165,9 +165,9 @@ describe('applyCultureGrowth', () => {
     }
     applyCultureGrowth(cells, 5)
     expect(at(2, 0).cultures.A).toBe(60)
-    expect(at(2, 1).cultures.A).toBe(24)
-    expect(at(2, 2).cultures.A).toBe(24)
-    expect(at(0, 0).cultures.A).toBe(24)
+    expect(at(2, 1).cultures.A).toBe(28)
+    expect(at(2, 2).cultures.A).toBe(28)
+    expect(at(0, 0).cultures.A).toBe(28)
     expect(at(2, 3).cultures.A).toBe(20)
   })
 
@@ -187,11 +187,23 @@ describe('applyCultureGrowth', () => {
     at(5, 1).cultures = { A: 20, B: 40 }
     applyCultureGrowth(cells, 7)
 
-    expect(at(2, 1).cultures.A).toBeCloseTo(54, 5)
-    expect(at(2, 1).cultures.B).toBeCloseTo(46, 5)
-    expect(at(2, 0).cultures.A).toBeCloseTo(37.2, 5)
-    expect(at(2, 0).cultures.B).toBeCloseTo(36, 5)
+    expect(at(2, 1).cultures.A).toBeCloseTo(60, 5)
+    expect(at(2, 1).cultures.B).toBeCloseTo(40, 5)
+    expect(at(2, 0).cultures.A).toBeCloseTo(48, 5)
+    expect(at(2, 0).cultures.B).toBeCloseTo(30, 5)
     expect(at(5, 1).cultures.A).toBe(30)
     expect(at(5, 1).cultures.B).toBe(40)
+  })
+
+  it('applies a full academy aura when the owner has 0% culture on that tile', () => {
+    const cells: CultureCell[] = [
+      { owner: 'A', cultures: { B: 30 }, building: 'academy' },
+      { owner: 'A', cultures: { A: 10, B: 20 }, building: null },
+    ]
+    applyCultureGrowth(cells, 2)
+    expect(cells[0].cultures.A).toBe(20)
+    expect(cells[0].cultures.B).toBe(20)
+    expect(cells[1].cultures.A).toBe(38)
+    expect(cells[1].cultures.B).toBe(10)
   })
 })

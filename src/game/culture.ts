@@ -149,9 +149,8 @@ export function defaultGrowthRules(): GrowthRules {
 }
 
 /**
- * One culture tick. Base growth uses pre-tick culture. An academy spreads
- * that culture onto owned tiles in radius, then converts foreign culture
- * on those tiles and on itself.
+ * One culture tick. Base growth uses pre-tick culture. An academy always
+ * spreads and converts at full strength, even when its owner has 0% there.
  */
 export function applyCultureGrowth(
   cells: CultureCell[],
@@ -185,12 +184,11 @@ export function applyCultureGrowth(
   for (let i = 0; i < snapshot.length; i++) {
     const cell = snapshot[i]
     if (!cell.owner) continue
-    const scaled = (base: number) => Math.round(base * cell.pct) / 100
     gain[i] += rules.increment
 
     if (cell.building === 'academy') {
-      const spread = scaled(rules.academySpread)
-      const amount = scaled(rules.academyConvert)
+      const spread = rules.academySpread
+      const amount = rules.academyConvert
       if (spread > 0) {
         within(i, rules.academyRadius, (next) => {
           if (snapshot[next].owner === cell.owner) gain[next] += spread
