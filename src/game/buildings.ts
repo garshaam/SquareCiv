@@ -1,6 +1,6 @@
 import { BUILDING_STATS } from '../config'
 
-export type BuildingId = 'mint' | 'trading-post' | 'academy' | 'monument' | 'fortress' | 'beacon'
+export type BuildingId = 'mint' | 'trading-post' | 'academy' | 'fortress' | 'barracks' | 'beacon'
 
 export interface BuildingDef {
   id: BuildingId
@@ -10,38 +10,14 @@ export interface BuildingDef {
   blurb: string
 }
 
-/** 3×2 grid: R T Y / F G H. None of these are movement keys. */
+/** 3×2: R T Y / F G H. None of these are movement keys. */
 export const BUILDINGS: readonly BuildingDef[] = [
-  { id: 'mint', name: 'Mint', hotkey: 'KeyR', keyLabel: 'R', blurb: 'Gold per second on this tile.' },
-  {
-    id: 'trading-post',
-    name: 'Trading Post',
-    hotkey: 'KeyT',
-    keyLabel: 'T',
-    blurb: 'Gold per second for each adjacent neutral tile.',
-  },
-  {
-    id: 'academy',
-    name: 'Academy',
-    hotkey: 'KeyY',
-    keyLabel: 'Y',
-    blurb: `+culture each minute on owned tiles within radius ${BUILDING_STATS.academy.radius}.`,
-  },
-  {
-    id: 'monument',
-    name: 'Monument',
-    hotkey: 'KeyF',
-    keyLabel: 'F',
-    blurb: `Converts foreign culture on owned tiles within radius ${BUILDING_STATS.monument.radius}.`,
-  },
-  {
-    id: 'fortress',
-    name: 'Fortress',
-    hotkey: 'KeyG',
-    keyLabel: 'G',
-    blurb: `+speed on your land. Cap +${Math.round(BUILDING_STATS.maxSpeedBonus * 100)}%.`,
-  },
-  { id: 'beacon', name: 'Beacon', hotkey: 'KeyH', keyLabel: 'H', blurb: 'Gold per tile when a loop closes.' },
+  { id: 'mint', name: 'Mint', hotkey: 'KeyR', keyLabel: 'R', blurb: '+gold/s' },
+  { id: 'trading-post', name: 'Trading Post', hotkey: 'KeyT', keyLabel: 'T', blurb: '+gold/s × neutral' },
+  { id: 'academy', name: 'Academy', hotkey: 'KeyY', keyLabel: 'Y', blurb: 'culture r2' },
+  { id: 'fortress', name: 'Fortress', hotkey: 'KeyF', keyLabel: 'F', blurb: '+speed on own land' },
+  { id: 'barracks', name: 'Barracks', hotkey: 'KeyG', keyLabel: 'G', blurb: '+speed off own land' },
+  { id: 'beacon', name: 'Beacon', hotkey: 'KeyH', keyLabel: 'H', blurb: '+gold/tile captured' },
 ]
 
 const BY_HOTKEY = new Map(BUILDINGS.map((building) => [building.hotkey, building.id]))
@@ -60,8 +36,8 @@ const STAT_KEY = {
   mint: 'mint',
   'trading-post': 'tradingPost',
   academy: 'academy',
-  monument: 'monument',
   fortress: 'fortress',
+  barracks: 'barracks',
   beacon: 'beacon',
 } as const
 
@@ -101,11 +77,6 @@ export interface EffectPreview {
   scaledLabel: string
 }
 
-function pctText(culturePct: number): string {
-  const rounded = Math.round(culturePct * 10) / 10
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1)
-}
-
 function num(value: number, digits = 2): string {
   const rounded = Math.round(value * 10 ** digits) / 10 ** digits
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '')
@@ -114,63 +85,64 @@ function num(value: number, digits = 2): string {
 /** Primary magnitude at this culture. 100% culture returns the configured base. */
 export function previewEffect(id: BuildingId, culturePct: number): EffectPreview {
   const scale = culturePct / 100
-  const at = pctText(culturePct)
   switch (id) {
     case 'mint': {
       const scaledNumber = BUILDING_STATS.mint.perSecond * scale
-      return {
-        scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.mint.perSecond)} gold/s at 100% culture`,
-        scaledLabel: `+${num(scaledNumber)} gold/s at ${at}% culture`,
-      }
+      return { scaledNumber, baseLabel: `+${num(BUILDING_STATS.mint.perSecond)}/s`, scaledLabel: `+${num(scaledNumber)}/s` }
     }
     case 'trading-post': {
       const scaledNumber = BUILDING_STATS.tradingPost.perNeutral * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.tradingPost.perNeutral)} gold/s per adjacent neutral tile at 100% culture`,
-        scaledLabel: `+${num(scaledNumber)} gold/s per adjacent neutral tile at ${at}% culture`,
+        baseLabel: `+${num(BUILDING_STATS.tradingPost.perNeutral)}/s × neutral`,
+        scaledLabel: `+${num(scaledNumber)}/s × neutral`,
       }
     }
     case 'academy': {
       const scaledNumber = BUILDING_STATS.academy.spread * scale
+      const convert = BUILDING_STATS.academy.convert * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.academy.spread, 0)} culture/min on owned tiles in radius ${BUILDING_STATS.academy.radius} at 100% culture`,
-        scaledLabel: `+${num(scaledNumber)} culture/min in radius ${BUILDING_STATS.academy.radius} at ${at}% culture`,
-      }
-    }
-    case 'monument': {
-      const scaledNumber = BUILDING_STATS.monument.convert * scale
-      return {
-        scaledNumber,
-        baseLabel: `Convert ${num(BUILDING_STATS.monument.convert, 0)} foreign culture/min in radius ${BUILDING_STATS.monument.radius} at 100% culture`,
-        scaledLabel: `Convert ${num(scaledNumber)}/min in radius ${BUILDING_STATS.monument.radius} at ${at}% culture`,
+        baseLabel: `+${num(BUILDING_STATS.academy.spread, 0)}% · convert ${num(BUILDING_STATS.academy.convert, 0)} · r${BUILDING_STATS.academy.radius}`,
+        scaledLabel: `+${num(scaledNumber)}% · convert ${num(convert)} · r${BUILDING_STATS.academy.radius}`,
       }
     }
     case 'fortress': {
       const scaledNumber = BUILDING_STATS.fortress.speedBonus * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.fortress.speedBonus * 100, 0)}% speed on your land at 100% culture`,
-        scaledLabel: `+${num(scaledNumber * 100, 0)}% speed on your land at ${at}% culture`,
+        baseLabel: `+${num(BUILDING_STATS.fortress.speedBonus * 100, 0)}% own land`,
+        scaledLabel: `+${num(scaledNumber * 100, 0)}% own land`,
+      }
+    }
+    case 'barracks': {
+      const scaledNumber = BUILDING_STATS.barracks.speedBonus * scale
+      return {
+        scaledNumber,
+        baseLabel: `+${num(BUILDING_STATS.barracks.speedBonus * 100, 0)}% off land`,
+        scaledLabel: `+${num(scaledNumber * 100, 0)}% off land`,
       }
     }
     case 'beacon': {
       const scaledNumber = BUILDING_STATS.beacon.goldPerTile * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.beacon.goldPerTile)} gold per captured tile at 100% culture`,
-        scaledLabel: `+${num(scaledNumber)} gold per captured tile at ${at}% culture`,
+        baseLabel: `+${num(BUILDING_STATS.beacon.goldPerTile)}/tile`,
+        scaledLabel: `+${num(scaledNumber)}/tile`,
       }
     }
   }
 }
 
-export function speedMultiplier(onTerritory: boolean, fortressCultures: readonly number[]): number {
-  if (!onTerritory) return 1
+export function speedMultiplier(
+  onTerritory: boolean,
+  fortressCultures: readonly number[],
+  barracksCultures: readonly number[] = [],
+): number {
+  const cultures = onTerritory ? fortressCultures : barracksCultures
+  const rate = onTerritory ? BUILDING_STATS.fortress.speedBonus : BUILDING_STATS.barracks.speedBonus
   let bonus = 0
-  for (const culture of fortressCultures) bonus += BUILDING_STATS.fortress.speedBonus * (culture / 100)
+  for (const culture of cultures) bonus += rate * (culture / 100)
   return 1 + Math.min(BUILDING_STATS.maxSpeedBonus, Math.max(0, bonus))
 }
 
@@ -191,8 +163,8 @@ export function chooseBotBuilding(money: number, avgCulture: number, rng: () => 
   if (affordable.length === 0) return null
   const prefer: BuildingId[] =
     avgCulture < 38
-      ? ['academy', 'monument', 'mint', 'trading-post']
-      : ['mint', 'trading-post', 'fortress', 'beacon', 'academy']
+      ? ['academy', 'mint', 'trading-post']
+      : ['mint', 'trading-post', 'fortress', 'barracks', 'beacon', 'academy']
   const weighted = affordable.filter((building) => prefer.includes(building.id))
   const pool = weighted.length > 0 ? weighted : affordable
   return pool[Math.floor(rng() * pool.length)].id

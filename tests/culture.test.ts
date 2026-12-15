@@ -155,9 +155,9 @@ describe('applyCultureGrowth', () => {
     }
     applyCultureGrowth(cells, 5)
     expect(at(2, 0).cultures.A).toBe(60)
-    expect(at(2, 1).cultures.A).toBe(22)
-    expect(at(2, 2).cultures.A).toBe(22)
-    expect(at(0, 0).cultures.A).toBe(22)
+    expect(at(2, 1).cultures.A).toBe(24)
+    expect(at(2, 2).cultures.A).toBe(24)
+    expect(at(0, 0).cultures.A).toBe(24)
     expect(at(2, 3).cultures.A).toBe(20)
   })
 
@@ -170,17 +170,17 @@ describe('applyCultureGrowth', () => {
     const at = (x: number, y: number) => cells[y * 7 + x]
     at(2, 1).owner = 'A'
     at(2, 1).cultures = { A: 40, B: 60 }
-    at(2, 1).building = 'monument'
+    at(2, 1).building = 'academy'
     at(2, 0).owner = 'A'
     at(2, 0).cultures = { A: 20, B: 40 }
     at(5, 1).owner = 'A'
     at(5, 1).cultures = { A: 20, B: 40 }
     applyCultureGrowth(cells, 7)
 
-    expect(at(2, 1).cultures.A).toBeCloseTo(53.2, 5)
-    expect(at(2, 1).cultures.B).toBeCloseTo(46.8, 5)
-    expect(at(2, 0).cultures.A).toBeCloseTo(33.2, 5)
-    expect(at(2, 0).cultures.B).toBeCloseTo(36.8, 5)
+    expect(at(2, 1).cultures.A).toBeCloseTo(54, 5)
+    expect(at(2, 1).cultures.B).toBeCloseTo(46, 5)
+    expect(at(2, 0).cultures.A).toBeCloseTo(37.2, 5)
+    expect(at(2, 0).cultures.B).toBeCloseTo(36, 5)
     expect(at(5, 1).cultures.A).toBe(30)
     expect(at(5, 1).cultures.B).toBe(40)
   })

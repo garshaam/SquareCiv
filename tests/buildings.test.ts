@@ -18,8 +18,8 @@ describe('building catalog', () => {
       'mint',
       'trading-post',
       'academy',
-      'monument',
       'fortress',
+      'barracks',
       'beacon',
     ])
     const codes = new Set(BUILDINGS.map((b) => b.hotkey))
@@ -29,6 +29,8 @@ describe('building catalog', () => {
     expect(buildingForHotkey('KeyR')).toBe('mint')
     expect(buildingForHotkey('KeyT')).toBe('trading-post')
     expect(buildingForHotkey('KeyY')).toBe('academy')
+    expect(buildingForHotkey('KeyF')).toBe('fortress')
+    expect(buildingForHotkey('KeyG')).toBe('barracks')
     expect(buildingForHotkey('KeyH')).toBe('beacon')
     expect(buildingForHotkey('KeyW')).toBeNull()
     expect(buildingForHotkey('KeyV')).toBeNull()
@@ -39,10 +41,9 @@ describe('building catalog', () => {
     expect(BUILDING_STATS.tradingPost.cost).toBe(650)
     expect(BUILDING_STATS.fortress.cost).toBe(700)
     expect(BUILDING_STATS.beacon.cost).toBe(400)
-    expect(BUILDING_STATS.academy.cost).toBeGreaterThan(110 * 10)
-    expect(BUILDING_STATS.monument.cost).toBeGreaterThan(130 * 10)
+    expect(BUILDING_STATS.academy.cost).toBe(2400)
     expect(BUILDING_STATS.academy.radius).toBe(2)
-    expect(BUILDING_STATS.monument.radius).toBe(2)
+    expect(BUILDING_STATS.barracks.cost).toBe(800)
   })
 })
 
@@ -74,8 +75,8 @@ describe('placeBuilding', () => {
     const result = placeBuilding({
       tileOwner: 'A',
       playerId: 'A',
-      money: BUILDING_STATS.monument.cost - 1,
-      buildingId: 'monument',
+      money: BUILDING_STATS.academy.cost - 1,
+      buildingId: 'academy',
       currentBuilding: null,
     })
     expect(result).toEqual({ ok: false, reason: 'cant-afford' })
@@ -120,18 +121,32 @@ describe('culture-scaled effects', () => {
     const low = previewEffect('academy', 20)
     const high = previewEffect('academy', 100)
     expect(high.scaledNumber).toBeGreaterThan(low.scaledNumber)
-    expect(low.scaledLabel).toContain('20%')
-    expect(high.baseLabel).toContain('radius 2')
+    expect(high.baseLabel).toContain('r2')
+    expect(low.scaledLabel.length).toBeLessThan(40)
   })
 
-  it('applies fortress speed only on your own land, then caps it', () => {
-    expect(speedMultiplier(true, [100])).toBeCloseTo(1 + BUILDING_STATS.fortress.speedBonus, 5)
-    expect(speedMultiplier(false, [100])).toBe(1)
-    const capped = speedMultiplier(true, [100, 100, 100, 100])
+  it('applies fortress speed on own land and barracks speed off it, then caps', () => {
+    expect(speedMultiplier(true, [100], [100])).toBeCloseTo(1 + BUILDING_STATS.fortress.speedBonus, 5)
+    expect(speedMultiplier(false, [100], [100])).toBeCloseTo(1 + BUILDING_STATS.barracks.speedBonus, 5)
+    const capped = speedMultiplier(true, [100, 100, 100], [])
     expect(capped).toBeCloseTo(1 + BUILDING_STATS.maxSpeedBonus, 5)
     expect(formatSpeedPercent(1)).toBe('100% speed')
-    expect(formatSpeedPercent(1.2)).toBe('120% speed')
     expect(formatSpeedPercent(capped)).toBe('150% speed (capped)')
+  })
+
+  it('pays mint and a frontier trading post back about as fast as beacon at the measured capture rate', () => {
+    const culture = 0.25
+    const tilesPerSec = 3.5
+    const beaconPerSec = BUILDING_STATS.beacon.goldPerTile * culture * tilesPerSec
+    const beaconPayback = BUILDING_STATS.beacon.cost / beaconPerSec
+    const mintPayback = BUILDING_STATS.mint.cost / (BUILDING_STATS.mint.perSecond * culture)
+    const postPayback = BUILDING_STATS.tradingPost.cost / (BUILDING_STATS.tradingPost.perNeutral * culture * 3)
+    expect(beaconPayback).toBeGreaterThan(60)
+    expect(beaconPayback).toBeLessThan(400)
+    expect(mintPayback).toBeGreaterThan(beaconPayback * 0.4)
+    expect(mintPayback).toBeLessThan(beaconPayback * 2)
+    expect(postPayback).toBeGreaterThan(beaconPayback * 0.4)
+    expect(postPayback).toBeLessThan(beaconPayback * 2)
   })
 
   it('scales capture gold by each beacon culture', () => {

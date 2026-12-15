@@ -16,9 +16,8 @@ export interface CultureCell {
 export interface GrowthRules {
   increment: number
   academySpread: number
+  academyConvert: number
   academyRadius: number
-  monumentConvert: number
-  monumentRadius: number
 }
 
 const FULL = 10_000
@@ -133,16 +132,15 @@ export function defaultGrowthRules(): GrowthRules {
   return {
     increment: CULTURE_INCREMENT_PCT,
     academySpread: BUILDING_STATS.academy.spread,
+    academyConvert: BUILDING_STATS.academy.convert,
     academyRadius: BUILDING_STATS.academy.radius,
-    monumentConvert: BUILDING_STATS.monument.convert,
-    monumentRadius: BUILDING_STATS.monument.radius,
   }
 }
 
 /**
- * One culture tick. Base growth uses pre-tick culture. An academy adds that
- * same pre-tick spread to every tile its owner holds inside the radius.
- * A monument then converts foreign culture on those tiles, including its own.
+ * One culture tick. Base growth uses pre-tick culture. An academy spreads
+ * that culture onto owned tiles in radius, then converts foreign culture
+ * on those tiles and on itself.
  */
 export function applyCultureGrowth(
   cells: CultureCell[],
@@ -181,18 +179,15 @@ export function applyCultureGrowth(
 
     if (cell.building === 'academy') {
       const spread = scaled(rules.academySpread)
+      const amount = scaled(rules.academyConvert)
       if (spread > 0) {
         within(i, rules.academyRadius, (next) => {
           if (snapshot[next].owner === cell.owner) gain[next] += spread
         })
       }
-    }
-
-    if (cell.building === 'monument') {
-      const amount = scaled(rules.monumentConvert)
       if (amount > 0) {
         convert[i] += amount
-        within(i, rules.monumentRadius, (next) => {
+        within(i, rules.academyRadius, (next) => {
           if (snapshot[next].owner === cell.owner) convert[next] += amount
         })
       }

@@ -6,8 +6,8 @@ export function iconSvg(id: BuildingId): string {
     mint: '<path d="M12 3.5 19 12 12 20.5 5 12Z"/><path d="M12 8v8"/>',
     'trading-post': '<path d="M12 20.5V8M8 8h8M12 8 7 4.5M12 8l5-3.5"/>',
     academy: '<path d="M4.5 8.5 12 5l7.5 3.5L12 12Z"/><path d="M7 10.2v4.2c1.6 1.3 3.2 1.8 5 1.8s3.4-.5 5-1.8v-4.2"/>',
-    monument: '<path d="M12 3.5 16.5 18H7.5Z"/><path d="M6 20.5h12"/>',
     fortress: '<path d="M5 20.5V10.5h3V8h2.2v2.5h3.6V8H16V10.5h3v10"/>',
+    barracks: '<path d="M6 16.5 12 7l6 9.5M8.5 13.5h7"/>',
     beacon:
       '<path d="M10 20.5V11l2-6 2 6v9.5"/><path d="M7 8.5c1.2-1 2.6-1.2 5-1.2M17 8.5c-1.2-1-2.6-1.2-5-1.2"/>',
   }
@@ -78,14 +78,13 @@ function traceIcon(ctx: CanvasRenderingContext2D, id: BuildingId): void {
       ctx.quadraticCurveTo(12, 18, 16.8, 15)
       ctx.stroke()
       break
-    case 'monument':
+    case 'barracks':
       ctx.beginPath()
-      ctx.moveTo(12, 3.5)
-      ctx.lineTo(16.5, 17.5)
-      ctx.lineTo(7.5, 17.5)
-      ctx.closePath()
-      ctx.moveTo(6, 20)
-      ctx.lineTo(18, 20)
+      ctx.moveTo(6, 17)
+      ctx.lineTo(12, 7)
+      ctx.lineTo(18, 17)
+      ctx.moveTo(8.5, 13.5)
+      ctx.lineTo(15.5, 13.5)
       ctx.stroke()
       break
     case 'fortress':

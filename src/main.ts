@@ -170,7 +170,7 @@ function placeBrush(x: number, y: number): void {
   const cell = getCell(state, x, y)
   if (cell.owner !== 'you') return
   if (human.money < buildingCost(brush)) {
-    showToast(`Need ${buildingCost(brush)} gold`)
+    showToast(`${buildingCost(brush)}`)
     tone(160, 0.09, 'sawtooth')
     return
   }
@@ -211,21 +211,18 @@ function syncHud(): void {
   goldEl.textContent = formatGold(human.money)
   const income = state.incomes.you ?? 0
   incomeEl.textContent = `+${income.toFixed(income >= 10 ? 1 : 2)}/s`
-  holdEl.textContent = `${mine?.tiles ?? 0} tiles · ${formatPct(mine?.avgCulture ?? 0)} culture · ${formatSpeedPercent(human.speed)}`
+  holdEl.textContent = `${mine?.tiles ?? 0} · ${formatPct(mine?.avgCulture ?? 0)} · ${formatSpeedPercent(human.speed)}`
   const remain = Math.max(0, CULTURE_TICK_INTERVAL_MS - state.cultureAcc)
   const secs = Math.ceil(remain / 1000)
-  clockEl.textContent = `Culture +${CULTURE_INCREMENT_PCT}% in ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
+  clockEl.textContent = `+${CULTURE_INCREMENT_PCT}% ${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`
   const want = lastMove && held.has(lastMove) ? MOVE[lastMove] : null
-  if (state.winnerId) headingEl.textContent = 'Game over'
-  else if (!human.alive && state.time >= human.respawnAt && !spawnAvailable(state)) {
-    headingEl.textContent = 'Waiting for open land'
-  } else if (!human.alive) headingEl.textContent = 'Respawning'
-  else if (human.queued === null && human.trail.length === 0) {
-    headingEl.textContent = `In home · press a key to leave`
-  }
-  else if (want != null && want === opposite(human.dir)) headingEl.textContent = `${DIR_GLYPH[human.dir]} · no reverse`
-  else if (want != null && want !== human.dir) headingEl.textContent = `${DIR_GLYPH[human.dir]} then ${DIR_GLYPH[want]}`
-  else headingEl.textContent = `Heading ${DIR_GLYPH[human.dir]}`
+  if (state.winnerId) headingEl.textContent = ''
+  else if (!human.alive && state.time >= human.respawnAt && !spawnAvailable(state)) headingEl.textContent = 'No spawn'
+  else if (!human.alive) headingEl.textContent = 'Out'
+  else if (human.queued === null && human.trail.length === 0) headingEl.textContent = 'Home'
+  else if (want != null && want === opposite(human.dir)) headingEl.textContent = 'No reverse'
+  else if (want != null && want !== human.dir) headingEl.textContent = `${DIR_GLYPH[human.dir]} ${DIR_GLYPH[want]}`
+  else headingEl.textContent = DIR_GLYPH[human.dir]
 
   ranksEl.replaceChildren()
   for (const row of rows) {
@@ -236,7 +233,7 @@ function syncHud(): void {
     swatch.className = 'swatch'
     swatch.style.background = row.color
     const name = document.createElement('span')
-    name.textContent = row.alive ? row.name : `${row.name} down`
+    name.textContent = row.name
     const count = document.createElement('span')
     count.className = 'count'
     count.textContent = String(row.tiles)
@@ -252,8 +249,8 @@ function syncHud(): void {
     const title = document.createElement('div')
     title.textContent = human.lastDeath || 'Eliminated'
     const sub = document.createElement('span')
-    if (state.time >= human.respawnAt && !spawnAvailable(state)) sub.textContent = 'Waiting for open land'
-    else sub.textContent = `Respawn in ${Math.max(0, (human.respawnAt - state.time) / 1000).toFixed(1)}s`
+    if (state.time >= human.respawnAt && !spawnAvailable(state)) sub.textContent = 'No spawn'
+    else sub.textContent = `${Math.max(0, (human.respawnAt - state.time) / 1000).toFixed(1)}s`
     deathEl.append(title, sub)
     deathEl.style.display = 'block'
   } else {
@@ -264,10 +261,7 @@ function syncHud(): void {
   if (state.winnerId) {
     const winner = state.players.find((player) => player.id === state.winnerId)
     must<HTMLElement>('#outcome-title').textContent = state.winnerId === 'you' ? 'Victory' : 'Defeat'
-    must<HTMLElement>('#outcome-body').textContent =
-      state.winnerId === 'you'
-        ? 'You hold the field. Nobody else can respawn.'
-        : `${winner?.name ?? 'Someone'} holds the field. No spawn remains.`
+    must<HTMLElement>('#outcome-body').textContent = winner?.name ?? ''
     outcome.hidden = false
   } else {
     outcome.hidden = true
@@ -292,10 +286,10 @@ function syncMenu(): void {
   const def = buildingDef(shown)
   const culture = selected ? (getCell(state, selected.x, selected.y).cultures.you ?? 0) : 100
   menuTitle.textContent = selected ? `${selected.x}, ${selected.y}` : def.name
-  must<HTMLElement>('#menu-kicker').textContent = brush ? `Brush · ${buildingDef(brush).name}` : 'Your tile'
+  must<HTMLElement>('#menu-kicker').textContent = brush ? 'Brush' : 'Tile'
   menuCulture.replaceChildren()
   if (!selected) {
-    menuExisting.textContent = 'Click tiles you own.'
+    menuExisting.textContent = ''
   } else {
     const cell = getCell(state, selected.x, selected.y)
   const entries = Object.entries(cell.cultures).sort((a, b) => b[1] - a[1])
@@ -436,7 +430,7 @@ window.addEventListener('keydown', (event) => {
   if (event.code === 'KeyP') {
     paused = !paused
     document.body.classList.toggle('paused', paused)
-    showToast(paused ? 'Paused' : 'Resumed', 1200)
+    showToast(paused ? 'Paused' : '', 800)
     return
   }
   const building = buildingForHotkey(event.code)
@@ -492,6 +486,6 @@ must<HTMLButtonElement>('#restart').addEventListener('click', () => {
   camY = origin.y + 0.5
 })
 
-showToast('WASD or arrows. R T Y F G H selects a building, then click your tiles.', 6500)
+showToast('R T Y / F G H', 2200)
 let last = performance.now()
 requestAnimationFrame(frame)

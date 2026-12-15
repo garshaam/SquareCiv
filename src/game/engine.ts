@@ -268,7 +268,7 @@ function payBounty(state: GameState, killer: Player, victim: Player, announce = 
     pushEvent(state, {
       type: 'eliminate',
       playerId: killer.id,
-      text: text ?? `You cut ${victim.name}`,
+      text: text ?? `Cut ${victim.name}`,
     })
   }
 }
@@ -328,7 +328,7 @@ function closeLoop(state: GameState, player: Player): void {
       pushEvent(state, {
         type: 'capture',
         playerId: player.id,
-        text: gained === 1 ? 'Captured 1 tile' : `Captured ${gained} tiles`,
+        text: `+${gained}`,
       })
     }
   }
@@ -360,7 +360,7 @@ function commitStep(state: GameState, player: Player): void {
   const nextX = player.x + delta.x
   const nextY = player.y + delta.y
   if (!inBounds(state, nextX, nextY)) {
-    const text = player.id === state.humanId ? 'You hit the border' : `${player.name} hit the border`
+    const text = player.id === state.humanId ? 'Border' : `${player.name} border`
     killPlayer(state, player, text)
     return
   }
@@ -373,14 +373,13 @@ function commitStep(state: GameState, player: Player): void {
     const defenderHome = isHomeMode(state, other)
     if (attackerHome && defenderHome) return
     if (defenderHome && !attackerHome) {
-      killPlayer(state, other, `${player.name} caught you at home`, player, `You caught ${other.name} at home`)
+      killPlayer(state, other, 'Home', player, `Home ${other.name}`)
     } else if (attackerHome && !defenderHome) {
-      killPlayer(state, player, `${other.name} caught you at home`, other)
+      killPlayer(state, player, 'Home', other)
       return
     } else {
-      const humanInvolved = player.id === state.humanId || other.id === state.humanId
-      dropPlayer(state, player, humanInvolved ? `Head-on with ${other.name}` : `${player.name} collided`)
-      dropPlayer(state, other, humanInvolved ? `Head-on with ${player.name}` : `${other.name} collided`)
+      dropPlayer(state, player, 'Head-on')
+      dropPlayer(state, other, 'Head-on')
       payBounty(state, player, other, false)
       payBounty(state, other, player, false)
       return
@@ -389,7 +388,7 @@ function commitStep(state: GameState, player: Player): void {
 
   const nextCell = getCell(state, nextX, nextY)
   if (nextCell.trail === player.id) {
-    killPlayer(state, player, player.id === state.humanId ? 'You crossed your own trail' : `${player.name} looped into their trail`)
+    killPlayer(state, player, player.id === state.humanId ? 'Own trail' : `${player.name} own trail`)
     return
   }
   if (nextCell.trail && !isHomeMode(state, player)) {
@@ -398,7 +397,7 @@ function commitStep(state: GameState, player: Player): void {
       killPlayer(
         state,
         victim,
-        victim.id === state.humanId ? `${player.name} cut your trail` : `${player.name} cut ${victim.name}`,
+        victim.id === state.humanId ? player.name : victim.name,
         player,
       )
     }
@@ -441,7 +440,7 @@ function respawn(state: GameState, player: Player): void {
     placeSquare(state, player, spot.x, spot.y, size)
     player.money = Math.max(player.money, RESPAWN_MONEY_FLOOR)
     if (player.id === state.humanId) {
-      pushEvent(state, { type: 'respawn', playerId: player.id, text: 'Respawned' })
+      pushEvent(state, { type: 'respawn', playerId: player.id, text: 'Up' })
     }
     return
   }
@@ -459,7 +458,7 @@ function checkVictory(state: GameState): void {
   pushEvent(state, {
     type: 'respawn',
     playerId: alive[0].id,
-    text: alive[0].id === state.humanId ? 'Victory' : `${alive[0].name} wins`,
+    text: alive[0].id === state.humanId ? 'Victory' : alive[0].name,
   })
 }
 
@@ -511,7 +510,7 @@ export function tryBuild(
     pushEvent(state, {
       type: 'build',
       playerId: player.id,
-      text: `Built ${buildingDef(result.building).name}`,
+      text: buildingDef(result.building).name,
     })
   }
   return true
@@ -524,16 +523,25 @@ export function runCultureTick(state: GameState): void {
 
 function speeds(state: GameState): Map<string, number> {
   const forts = new Map<string, number[]>()
-  for (const player of state.players) forts.set(player.id, [])
+  const barracks = new Map<string, number[]>()
+  for (const player of state.players) {
+    forts.set(player.id, [])
+    barracks.set(player.id, [])
+  }
   for (const cell of state.cells) {
-    if (!cell.owner || cell.building !== 'fortress') continue
-    forts.get(cell.owner)?.push(cell.cultures[cell.owner] ?? 0)
+    if (!cell.owner) continue
+    const culture = cell.cultures[cell.owner] ?? 0
+    if (cell.building === 'fortress') forts.get(cell.owner)?.push(culture)
+    if (cell.building === 'barracks') barracks.get(cell.owner)?.push(culture)
   }
   const out = new Map<string, number>()
   for (const player of state.players) {
     if (!player.alive) continue
     const here = inBounds(state, player.x, player.y) ? getCell(state, player.x, player.y) : null
-    out.set(player.id, speedMultiplier(here?.owner === player.id, forts.get(player.id) ?? []))
+    out.set(
+      player.id,
+      speedMultiplier(here?.owner === player.id, forts.get(player.id) ?? [], barracks.get(player.id) ?? []),
+    )
   }
   return out
 }

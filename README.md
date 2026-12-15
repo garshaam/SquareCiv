@@ -22,7 +22,7 @@ You are always moving. **WASD** or the **arrow keys** queue a turn that lands on
 - Stepping outside leaves a trail. Crossing **your own trail** eliminates you. Crossing **someone else's trail** eliminates them.
 - Return to your own land and the trail, plus every square it fully encloses, becomes yours. The map border is fatal.
 - The edge of the arena is a wall. Touching it eliminates you.
-- Press a build key to arm a brush, then click tiles you own. **Esc**, or a click on land you do not own, clears the brush. **P** pauses.
+- **R T Y / F G H** arms a building. Click tiles you own. **Esc** clears it. **P** pauses.
 - Click a tile you own to read its culture breakdown. With a brush armed, that click also builds.
 
 ### Build hotkeys
@@ -32,18 +32,18 @@ Six buildings in a 3×2 grid. These keys never overlap movement:
 | | | |
 | --- | --- | --- |
 | **R** Mint | **T** Trading Post | **Y** Academy |
-| **F** Monument | **G** Fortress | **H** Beacon |
+| **F** Fortress | **G** Barracks | **H** Beacon |
 
 Costs and magnitudes are in `src/config.ts`. Every building effect is multiplied by the controlling culture on **that** tile (`effect = base × culture% / 100`).
 
 | Building | Role |
 | --- | --- |
-| Mint | Gold per second on this tile |
-| Trading Post | Gold per second for each adjacent neutral tile |
-| Academy | Culture each minute on owned tiles in radius 2 |
-| Monument | Converts foreign culture on owned tiles in radius 2 |
-| Fortress | Move speed on your land (stacks, then caps) |
-| Beacon | Gold per tile when a loop closes |
+| Mint | +gold/s on this tile |
+| Trading Post | +gold/s per adjacent neutral tile |
+| Academy | +culture and converts foreign culture in radius 2 |
+| Fortress | +speed on your land |
+| Barracks | +speed on neutral and enemy land |
+| Beacon | +gold per captured tile |
 
 Replacing a building costs the full new price. Bots build on empty land they own.
 

@@ -69,23 +69,25 @@ export const BOT_ROSTER = [
 /**
  * Building magnitudes are the effect at 100% culture on the building's tile.
  * At 20% culture a building produces a fifth of that.
- * Costs are 10× the previous roster. Academy and Monument cost more than
- * that again because their aura covers every owned tile in a Chebyshev radius.
+ * Costs stay at the 10× scale. Gold rates are set so a mint or a
+ * 3-neighbor trading post pays back in the same few minutes as a beacon
+ * at the capture rate measured from bot matches (~3.5 tiles/s at ~25% culture).
  *
- * mint.perSecond              Flat gold per second on this tile.
- * tradingPost.perNeutral      Gold per second for each adjacent unowned tile.
- * academy.spread / radius     Culture points pushed to each owned tile in radius.
- * monument.convert / radius   Foreign culture converted on each owned tile in radius.
- * fortress.speedBonus         Added to move speed while standing on your own land.
- * beacon.goldPerTile          Bonus gold for every tile closed in a capture.
- * maxSpeedBonus               Cap on stacked fortress speed.
+ * mint.perSecond              Gold per second on this tile at 100% culture.
+ * tradingPost.perNeutral      Gold per second per adjacent unowned tile at 100% culture.
+ * academy.spread              Extra culture points per minute on each owned tile in radius.
+ * academy.convert             Foreign culture converted per minute on those tiles, and on this one.
+ * fortress.speedBonus         Speed added while on your own land.
+ * barracks.speedBonus         Speed added on neutral and enemy land.
+ * beacon.goldPerTile          Gold per captured tile at 100% culture.
+ * maxSpeedBonus               Cap on stacked speed from either speed building.
  */
 export const BUILDING_STATS = {
-  mint: { cost: 550, perSecond: 4 },
-  tradingPost: { cost: 650, perNeutral: 1.75 },
-  academy: { cost: 2_200, spread: 4, radius: 2 },
-  monument: { cost: 2_800, convert: 8, radius: 2 },
-  fortress: { cost: 700, speedBonus: 0.2 },
+  mint: { cost: 550, perSecond: 20 },
+  tradingPost: { cost: 650, perNeutral: 6 },
+  academy: { cost: 2_400, spread: 8, convert: 10, radius: 2 },
+  fortress: { cost: 700, speedBonus: 0.4 },
+  barracks: { cost: 800, speedBonus: 0.45 },
   beacon: { cost: 400, goldPerTile: 2 },
   maxSpeedBonus: 0.5,
 } as const

@@ -4,7 +4,7 @@ import { incomeByPlayer, type IncomeTile } from '../src/game/economy'
 const cfg = {
   baseIncomePerTile: 2,
   mintPerSecond: 4,
-  tradingPostPerNeutral: 2,
+  tradingPostPerNeutral: 6,
 }
 
 function tile(
@@ -36,10 +36,10 @@ describe('income scaling', () => {
     const lowTiles = [{ ...tiles[0], culturePct: 20 }, tiles[1], tiles[2]]
     const at20 = incomeByPlayer(lowTiles, 3, 3, cfg).A
     // (1,1) has two in-bounds neighbors missing from the list, so they are neutral.
-    // 100%: base 2 + 2 neutrals * 2. The owned neighbor adds its own base 2.
-    expect(at100).toBeCloseTo(2 + 4 + 2, 5)
-    // 20% post: base 0.4 + 2 * 0.2 * 2 = 1.2, plus the other owned tile's base 2.
-    expect(at20).toBeCloseTo(1.2 + 2, 5)
+    // 100%: base 2 + 2 neutrals * 6, plus the other owned tile's base 2.
+    expect(at100).toBeCloseTo(2 + 12 + 2, 5)
+    // 20%: base 0.4 + 6 * 0.2 * 2 = 2.8, plus the other owned tile's base 2.
+    expect(at20).toBeCloseTo(2.8 + 2, 5)
   })
 
   it('adds flat mint income scaled by culture and ignores other players', () => {
