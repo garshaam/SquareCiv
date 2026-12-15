@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Square Civ</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%2310151e' width='32' height='32'/%3E%3Crect x='7' y='7' width='18' height='18' fill='%23ffd56a'/%3E%3Crect x='11' y='11' width='10' height='10' fill='%2310151e'/%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,560;9..144,680&family=Outfit:wght@380;520;640&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="vignette"></div>
+    <header class="panel" id="stats">
+      <p class="eyebrow">Square Civ</p>
+      <p class="gold"><span id="gold">0</span></p>
+      <p id="income" class="sub">+0/s</p>
+      <p id="hold" class="sub">0 · 0% · 100% speed</p>
+      <p id="clock" class="sub">+10% 1:00</p>
+      <p id="heading" class="sub"></p>
+    </header>
+    <section class="panel" id="board">
+      <p class="eyebrow">Board</p>
+      <ol id="ranks"></ol>
+    </section>
+    <section class="panel" id="help">
+      <p><kbd>WASD</kbd> <kbd>Esc</kbd> <kbd>P</kbd></p>
+      <p class="keys"><kbd>R</kbd><kbd>T</kbd><kbd>Y</kbd><kbd>F</kbd><kbd>G</kbd><kbd>H</kbd></p>
+    </section>
+    <figure class="panel" id="map-wrap">
+      <figcaption class="eyebrow">Map</figcaption>
+      <canvas id="minimap" width="196" height="128"></canvas>
+    </figure>
+    <aside id="menu" aria-hidden="true">
+      <div class="menu-card">
+        <header class="menu-head">
+          <div>
+            <p class="eyebrow" id="menu-kicker">Tile</p>
+            <h2 id="menu-title">—</h2>
+          </div>
+          <button id="menu-close" type="button">Esc</button>
+        </header>
+        <div id="menu-culture"></div>
+        <p id="menu-existing"></p>
+        <div id="menu-grid" class="build-grid"></div>
+        <div id="menu-detail"></div>
+      </div>
+    </aside>
+    <div id="toast" role="status"></div>
+    <div id="death"></div>
+    <div id="paused">Paused</div>
+    <div id="outcome" hidden>
+      <div class="outcome-card">
+        <p class="eyebrow">Square Civ</p>
+        <h2 id="outcome-title">Victory</h2>
+        <p id="outcome-body"></p>
+        <button id="restart" type="button">Again</button>
+      </div>
+    </div>
+    <button id="mute" type="button" aria-pressed="false">Sound on</button>
+    <div id="dpad" aria-label="Move">
+      <button type="button" data-dir="up">↑</button>
+      <button type="button" data-dir="left">←</button>
+      <button type="button" data-dir="down">↓</button>
+      <button type="button" data-dir="right">→</button>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
