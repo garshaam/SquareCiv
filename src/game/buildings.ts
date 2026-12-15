@@ -91,11 +91,12 @@ export function previewEffect(id: BuildingId, culturePct: number): EffectPreview
       return { scaledNumber, baseLabel: `+${num(BUILDING_STATS.mint.perSecond)}/s`, scaledLabel: `+${num(scaledNumber)}/s` }
     }
     case 'trading-post': {
-      const scaledNumber = BUILDING_STATS.tradingPost.perNeutral * scale
+      const full = BUILDING_STATS.tradingPost.rates[3] ?? 0
+      const scaledNumber = full * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.tradingPost.perNeutral)}/s × neutral`,
-        scaledLabel: `+${num(scaledNumber)}/s × neutral`,
+        baseLabel: `3n +${num(full, 0)}/s`,
+        scaledLabel: `3n +${num(scaledNumber)}/s`,
       }
     }
     case 'academy': {

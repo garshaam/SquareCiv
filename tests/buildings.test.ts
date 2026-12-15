@@ -38,7 +38,7 @@ describe('building catalog', () => {
 
   it('charges 10× the previous prices, with a premium on the wider auras', () => {
     expect(BUILDING_STATS.mint.cost).toBe(550)
-    expect(BUILDING_STATS.tradingPost.cost).toBe(650)
+    expect(BUILDING_STATS.tradingPost.cost).toBe(825)
     expect(BUILDING_STATS.fortress.cost).toBe(700)
     expect(BUILDING_STATS.beacon.cost).toBe(400)
     expect(BUILDING_STATS.academy.cost).toBe(2400)
@@ -113,7 +113,7 @@ describe('culture-scaled effects', () => {
   it('scales each building magnitude from 0% to 100% culture', () => {
     expect(previewEffect('mint', 100).scaledNumber).toBeCloseTo(BUILDING_STATS.mint.perSecond, 5)
     expect(previewEffect('mint', 20).scaledNumber).toBeCloseTo(BUILDING_STATS.mint.perSecond * 0.2, 5)
-    expect(previewEffect('trading-post', 50).scaledNumber).toBeCloseTo(BUILDING_STATS.tradingPost.perNeutral * 0.5, 5)
+    expect(previewEffect('trading-post', 50).scaledNumber).toBeCloseTo(BUILDING_STATS.tradingPost.rates[3] * 0.5, 5)
     expect(previewEffect('fortress', 0).scaledNumber).toBe(0)
     expect(previewEffect('beacon', 40).scaledNumber).toBeCloseTo(BUILDING_STATS.beacon.goldPerTile * 0.4, 5)
     expect(previewEffect('academy', 100).scaledNumber).toBeCloseTo(BUILDING_STATS.academy.spread, 5)
@@ -134,19 +134,23 @@ describe('culture-scaled effects', () => {
     expect(formatSpeedPercent(capped)).toBe('150% speed (capped)')
   })
 
-  it('pays mint and a frontier trading post back about as fast as beacon at the measured capture rate', () => {
+  it('keeps mint and beacon payback, and steps trading post by open neighbors', () => {
     const culture = 0.25
     const tilesPerSec = 3.5
-    const beaconPerSec = BUILDING_STATS.beacon.goldPerTile * culture * tilesPerSec
-    const beaconPayback = BUILDING_STATS.beacon.cost / beaconPerSec
     const mintPayback = BUILDING_STATS.mint.cost / (BUILDING_STATS.mint.perSecond * culture)
-    const postPayback = BUILDING_STATS.tradingPost.cost / (BUILDING_STATS.tradingPost.perNeutral * culture * 3)
-    expect(beaconPayback).toBeGreaterThan(60)
-    expect(beaconPayback).toBeLessThan(400)
-    expect(mintPayback).toBeGreaterThan(beaconPayback * 0.4)
-    expect(mintPayback).toBeLessThan(beaconPayback * 2)
-    expect(postPayback).toBeGreaterThan(beaconPayback * 0.4)
-    expect(postPayback).toBeLessThan(beaconPayback * 2)
+    const beaconPayback =
+      BUILDING_STATS.beacon.cost / (BUILDING_STATS.beacon.goldPerTile * culture * tilesPerSec)
+    const postPayback = (neighbors: number) =>
+      BUILDING_STATS.tradingPost.cost / (BUILDING_STATS.tradingPost.rates[neighbors] * culture)
+
+    expect(mintPayback).toBeCloseTo(110, 5)
+    expect(beaconPayback).toBeCloseTo(400 / 1.75, 5)
+    expect(BUILDING_STATS.tradingPost.rates[0]).toBe(0)
+    expect(postPayback(3)).toBeCloseTo(mintPayback / 2, 5)
+    expect(postPayback(2)).toBeCloseTo(mintPayback / 1.5, 5)
+    expect(postPayback(1)).toBeCloseTo(150, 5)
+    expect(postPayback(1)).toBeGreaterThan(mintPayback)
+    expect(postPayback(4)).toBeLessThan(postPayback(3))
   })
 
   it('scales capture gold by each beacon culture', () => {

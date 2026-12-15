@@ -74,7 +74,10 @@ export const BOT_ROSTER = [
  * at the capture rate measured from bot matches (~3.5 tiles/s at ~25% culture).
  *
  * mint.perSecond              Gold per second on this tile at 100% culture.
- * tradingPost.perNeutral      Gold per second per adjacent unowned tile at 100% culture.
+ * tradingPost.rates           Gold per second at 100% culture for 0–4 adjacent
+ *                             neutral tiles. Not linear: 3 neighbors pays
+ *                             back twice as fast as a mint, 2 about 50% faster,
+ *                             1 slower than a mint, 0 nothing.
  * academy.spread              Extra culture points per minute on each owned tile in radius.
  * academy.convert             Foreign culture converted per minute on those tiles, and on this one.
  * fortress.speedBonus         Speed added while on your own land.
@@ -84,7 +87,7 @@ export const BOT_ROSTER = [
  */
 export const BUILDING_STATS = {
   mint: { cost: 550, perSecond: 20 },
-  tradingPost: { cost: 650, perNeutral: 6 },
+  tradingPost: { cost: 825, rates: [0, 22, 45, 60, 75] },
   academy: { cost: 2_400, spread: 8, convert: 10, radius: 2 },
   fortress: { cost: 700, speedBonus: 0.4 },
   barracks: { cost: 800, speedBonus: 0.45 },

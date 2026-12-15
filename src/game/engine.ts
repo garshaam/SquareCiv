@@ -52,7 +52,7 @@ export interface CreateGameOptions {
 const ECONOMY: EconomyConfig = {
   baseIncomePerTile: BASE_INCOME_PER_TILE_PER_SECOND,
   mintPerSecond: BUILDING_STATS.mint.perSecond,
-  tradingPostPerNeutral: BUILDING_STATS.tradingPost.perNeutral,
+  tradingPostRates: BUILDING_STATS.tradingPost.rates,
 }
 
 function mulberry32(seed: number): () => number {
