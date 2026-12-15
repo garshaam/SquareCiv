@@ -292,7 +292,9 @@ function syncMenu(): void {
     menuExisting.textContent = ''
   } else {
     const cell = getCell(state, selected.x, selected.y)
-  const entries = Object.entries(cell.cultures).sort((a, b) => b[1] - a[1])
+    const listed = { ...cell.cultures }
+    if (cell.owner && listed[cell.owner] == null) listed[cell.owner] = 0
+  const entries = Object.entries(listed).sort((a, b) => b[1] - a[1])
   const colorOf = new Map(state.players.map((player) => [player.id, player.color]))
   for (const [id, pct] of entries) {
     const row = document.createElement('div')

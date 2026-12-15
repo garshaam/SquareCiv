@@ -51,10 +51,10 @@ Replacing a building costs the full new price. Bots build on empty land they own
 
 Every square stores a culture percent per player. The total on a square stays between 0% and 100%.
 
-- Unconquered squares (no history) start the new owner at `INITIAL_CONQUEST_CULTURE_PCT` (default **20%**).
+- A square gets `INITIAL_CONQUEST_CULTURE_PCT` (default **20%**) only the first time anyone owns it.
+- Capturing a square that was owned before, including your own lost land, does not add culture. The percentages stay, and your share grows from whatever you already have, including 0%.
 - While you hold a square, your share grows by `CULTURE_INCREMENT_PCT` (default **10%**) every `CULTURE_TICK_INTERVAL_MS` (default **60 seconds**). The HUD counts down to the next tick.
-- If a gain or a conquest would push the total over 100%, your new share is kept and older cultures shrink in proportion. History is not wiped.
-- Taking a square that already has culture **adds** the initial percent on top of that history, then rebalances if needed.
+- If a gain would push the total over 100%, your new share is kept and the other cultures shrink in proportion.
 - A tile's **border** is the de-jure owner's color. Its **fill** is whoever has the highest culture percent, brighter as that percent rises. Faint fill with no border is culture left after an elimination. Select a tile you own to read every player's exact percent.
 
 Income from a tile is `BASE_INCOME_PER_TILE_PER_SECOND × culture% / 100`, plus whatever buildings apply. A thinly held tile earns little; a devoted one earns much more, and the buildings on it do too.

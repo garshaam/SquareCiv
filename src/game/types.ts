@@ -19,6 +19,8 @@ export interface Cell {
   cultures: CultureMap
   building: BuildingId | null
   trail: string | null
+  /** True after any player has owned this square. Survives death. */
+  everOwned: boolean
 }
 
 export interface Player {

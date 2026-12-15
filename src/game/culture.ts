@@ -115,17 +115,28 @@ export function convertCulture(cultures: CultureMap, playerId: string, amountPct
   return fromUnits(units)
 }
 
-/** First touch of an empty square sets the initial percent. Later conquests blend. */
+/** Seed the first owner of a square that has never been owned. */
 export function conquerSquare(
-  cultures: CultureMap,
+  _cultures: CultureMap,
   playerId: string,
   initialPct: number = INITIAL_CONQUEST_CULTURE_PCT,
 ): CultureMap {
-  if (unitTotal(toUnitMap(cultures)) <= 0) {
-    const seeded = Math.min(FULL, Math.max(0, toUnits(initialPct)))
-    return seeded > 0 ? { [playerId]: seeded / 100 } : {}
-  }
-  return addCulture(cultures, playerId, initialPct)
+  const seeded = Math.min(FULL, Math.max(0, toUnits(initialPct)))
+  return seeded > 0 ? { [playerId]: seeded / 100 } : {}
+}
+
+/**
+ * Take de-jure ownership. The 20% grant happens once, the first time the
+ * square is ever owned. Recapture leaves every culture percent untouched.
+ */
+export function takeOwnership(
+  cultures: CultureMap,
+  playerId: string,
+  everOwned: boolean,
+  initialPct: number = INITIAL_CONQUEST_CULTURE_PCT,
+): { cultures: CultureMap; everOwned: true } {
+  if (everOwned) return { cultures, everOwned: true }
+  return { cultures: conquerSquare(cultures, playerId, initialPct), everOwned: true }
 }
 
 export function defaultGrowthRules(): GrowthRules {

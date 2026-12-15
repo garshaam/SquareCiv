@@ -24,6 +24,7 @@ describe('income scaling', () => {
     expect(full).toBeCloseTo(2, 5)
     expect(low).toBeCloseTo(0.4, 5)
     expect(incomeByPlayer([tile(0, 0, null, 0)], 1, 1, cfg).A ?? 0).toBe(0)
+    expect(incomeByPlayer([tile(0, 0, 'A', 0, 'mint')], 1, 1, cfg).A).toBe(0)
   })
 
   it('pays a trading post for each adjacent neutral tile, scaled by culture', () => {

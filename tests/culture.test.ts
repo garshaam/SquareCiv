@@ -8,6 +8,7 @@ import {
   addCulture,
   applyCultureGrowth,
   conquerSquare,
+  takeOwnership,
   convertCulture,
   totalCulture,
   type CultureCell,
@@ -31,34 +32,35 @@ describe('culture constants', () => {
   })
 })
 
-describe('conquerSquare', () => {
-  it('starts an unconquered square at the initial culture percent', () => {
-    const next = conquerSquare({}, 'A')
-    expect(next).toEqual({ A: INITIAL_CONQUEST_CULTURE_PCT })
-    sumIsCoherent(next)
+describe('takeOwnership', () => {
+  it('grants the initial culture only the first time a square is ever owned', () => {
+    const first = takeOwnership({}, 'A', false)
+    expect(first.everOwned).toBe(true)
+    expect(first.cultures).toEqual({ A: INITIAL_CONQUEST_CULTURE_PCT })
+    expect(conquerSquare({}, 'A')).toEqual({ A: INITIAL_CONQUEST_CULTURE_PCT })
   })
 
-  it('adds initial culture on reconquest and keeps prior history under the cap', () => {
-    const next = conquerSquare({ A: 20, B: 10 }, 'C')
-    expect(next.C).toBe(20)
-    expect(next.A).toBe(20)
-    expect(next.B).toBe(10)
-    sumIsCoherent(next)
+  it('leaves existing percents unchanged when the square was owned before', () => {
+    const history = { A: 20, B: 10 }
+    const next = takeOwnership(history, 'C', true)
+    expect(next.everOwned).toBe(true)
+    expect(next.cultures).toEqual(history)
+    expect(next.cultures.C).toBeUndefined()
   })
 
-  it('scales older cultures down when a conquest would pass 100%', () => {
-    const next = conquerSquare({ A: 100 }, 'B')
-    expect(next.B).toBe(20)
-    expect(next.A).toBe(80)
-    expect(totalCulture(next)).toBe(100)
+  it('does not invent culture for the new owner on recapture', () => {
+    const next = takeOwnership({ A: 100 }, 'B', true)
+    expect(next.cultures).toEqual({ A: 100 })
+    expect(next.cultures.B).toBeUndefined()
   })
 
-  it('preserves the ratio of historical cultures while making room', () => {
-    const next = conquerSquare({ A: 50, B: 30, C: 20 }, 'D', 20)
-    expect(next.D).toBe(20)
-    expect(totalCulture(next)).toBeCloseTo(100, 5)
-    expect(next.A / next.B).toBeCloseTo(50 / 30, 5)
-    expect(next.B / next.C).toBeCloseTo(30 / 20, 5)
+  it('grows a recaptured owner from zero on the normal tick', () => {
+    const claimed = takeOwnership({ A: 40 }, 'B', true)
+    const cells = [{ owner: 'B', cultures: claimed.cultures, building: null }]
+    applyCultureGrowth(cells, 1)
+    expect(cells[0].cultures.B).toBe(10)
+    expect(cells[0].cultures.A).toBe(40)
+    expect(totalCulture(cells[0].cultures)).toBe(50)
   })
 })
 
@@ -89,14 +91,22 @@ describe('addCulture', () => {
     expect(totalCulture(next)).toBe(100)
   })
 
-  it('stays inside 0–100% across repeated growth and conquest', () => {
+  it('stays inside 0–100% across repeated growth and a single first claim', () => {
+    let everOwned = false
     let cultures: Record<string, number> = {}
     const ids = ['A', 'B', 'C']
     for (let i = 0; i < 60; i++) {
       const id = ids[i % ids.length]
-      cultures = i % 5 === 0 ? conquerSquare(cultures, id) : addCulture(cultures, id, 7)
+      if (i % 5 === 0) {
+        const claimed = takeOwnership(cultures, id, everOwned)
+        cultures = claimed.cultures
+        everOwned = claimed.everOwned
+      } else {
+        cultures = addCulture(cultures, id, 7)
+      }
       sumIsCoherent(cultures)
     }
+    expect(everOwned).toBe(true)
   })
 })
 

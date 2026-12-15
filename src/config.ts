@@ -6,12 +6,12 @@
  *
  * Culture rules
  * -------------
- * An unconquered square (no culture history) starts the conqueror at
- * INITIAL_CONQUEST_CULTURE_PCT. While a player holds a square, their share
- * grows by CULTURE_INCREMENT_PCT every CULTURE_TICK_INTERVAL_MS.
- * Shares on a square always stay within 0–100%. When a gain or a conquest
- * would pass 100%, the other cultures shrink in proportion, so history is
- * kept instead of being wiped.
+ * INITIAL_CONQUEST_CULTURE_PCT is granted only the first time a square is
+ * ever owned. A later capture changes the owner and leaves the percentages
+ * already on the square unchanged. While a player holds a square, their share
+ * grows by CULTURE_INCREMENT_PCT every CULTURE_TICK_INTERVAL_MS, starting from
+ * whatever they already have (including 0). Shares on a square stay within
+ * 0–100%. When a gain would pass 100%, the other cultures shrink in proportion.
  *
  * Building effects scale linearly with the controlling culture on the tile
  * that holds the building: effect = base * (culture% / 100).

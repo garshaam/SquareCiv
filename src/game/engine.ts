@@ -29,7 +29,7 @@ import {
   STARTING_TERRITORY_SIZE,
   CULTURE_TICK_INTERVAL_MS,
 } from '../config'
-import { applyCultureGrowth, conquerSquare } from './culture'
+import { applyCultureGrowth, takeOwnership } from './culture'
 import { DIR_DELTA, Dir, resolveTurn, rotate, type Dir as DirValue } from './direction'
 import { incomeByPlayer, type EconomyConfig, type IncomeTile } from './economy'
 import type { BotBrain, Cell, GameEvent, GameState, Player } from './types'
@@ -172,10 +172,12 @@ export function queueDirection(state: GameState, playerId: string, dir: DirValue
 function paintCell(state: GameState, x: number, y: number, playerId: string): void {
   if (!inBounds(state, x, y)) return
   const cell = getCell(state, x, y)
+  const claimed = takeOwnership(cell.cultures, playerId, cell.everOwned)
   cell.owner = playerId
   cell.building = null
   cell.trail = null
-  cell.cultures = conquerSquare(cell.cultures, playerId)
+  cell.cultures = claimed.cultures
+  cell.everOwned = claimed.everOwned
 }
 
 function paintList(state: GameState, player: Player, cells: readonly { x: number; y: number }[]): void {
@@ -306,10 +308,12 @@ function closeLoop(state: GameState, player: Player): void {
     const cell = getCell(state, point.x, point.y)
     if (cell.trail && cell.trail !== player.id) doomed.add(cell.trail)
     const previous = cell.owner
+    const claimed = takeOwnership(cell.cultures, player.id, cell.everOwned)
     cell.owner = player.id
     if (previous !== player.id) cell.building = null
     cell.trail = null
-    cell.cultures = conquerSquare(cell.cultures, player.id)
+    cell.cultures = claimed.cultures
+    cell.everOwned = claimed.everOwned
   }
   for (const point of player.trail) {
     const cell = getCell(state, point.x, point.y)
@@ -647,6 +651,7 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     cultures: {},
     building: null,
     trail: null,
+    everOwned: false,
   }))
   const human = makePlayer('you', HUMAN_NAME, HUMAN_COLOR, false, options.startingMoney ?? HUMAN_STARTING_MONEY, 0, rng)
   const state: GameState = {

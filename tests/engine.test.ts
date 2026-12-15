@@ -248,6 +248,35 @@ describe('spawn and victory', () => {
   })
 })
 
+describe('first capture culture', () => {
+  it('gives 20% on a new tile and nothing on a tile that was owned before', () => {
+    const state = createGame({
+      cols: 8,
+      rows: 8,
+      botCount: 0,
+      humanStart: { x: 2, y: 2 },
+      humanDir: Dir.Right,
+      humanTerritory: [{ x: 2, y: 2 }],
+    })
+    const prior = getCell(state, 3, 2)
+    prior.everOwned = true
+    prior.cultures = { foe: 40 }
+    const moves = [Dir.Right, Dir.Down, Dir.Left, Dir.Left, Dir.Up, null]
+    for (const next of moves) step(state, next)
+    const recaptured = getCell(state, 3, 2)
+    const fresh = getCell(state, 4, 2)
+    expect(recaptured.owner).toBe('you')
+    expect(recaptured.everOwned).toBe(true)
+    expect(recaptured.cultures).toEqual({ foe: 40 })
+    expect(fresh.owner).toBe('you')
+    expect(fresh.cultures.you).toBe(20)
+    expect(Number.isFinite(incomePerSecond(state, 'you'))).toBe(true)
+    runCultureTick(state)
+    expect(getCell(state, 3, 2).cultures.you).toBe(10)
+    expect(getCell(state, 3, 2).cultures.foe).toBe(40)
+  })
+})
+
 describe('buildings and growth in the simulation', () => {
   it('places a mint on owned land and raises income', () => {
     const state = createGame({
