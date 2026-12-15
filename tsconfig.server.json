@@ -1,0 +1,9 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "lib": ["ES2022"]
+  },
+  "include": ["server", "src"],
+  "exclude": ["src/main.ts", "src/client", "src/render"]
+}

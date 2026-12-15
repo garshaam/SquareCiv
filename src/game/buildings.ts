@@ -12,12 +12,48 @@ export interface BuildingDef {
 
 /** 3×2: R T Y / F G H. None of these are movement keys. */
 export const BUILDINGS: readonly BuildingDef[] = [
-  { id: 'mint', name: 'Mint', hotkey: 'KeyR', keyLabel: 'R', blurb: '+gold/s' },
-  { id: 'trading-post', name: 'Trading Post', hotkey: 'KeyT', keyLabel: 'T', blurb: '+gold/s × neutral' },
-  { id: 'academy', name: 'Academy', hotkey: 'KeyY', keyLabel: 'Y', blurb: 'culture r2' },
-  { id: 'fortress', name: 'Fortress', hotkey: 'KeyF', keyLabel: 'F', blurb: '+speed on own land' },
-  { id: 'barracks', name: 'Barracks', hotkey: 'KeyG', keyLabel: 'G', blurb: '+speed off own land' },
-  { id: 'beacon', name: 'Beacon', hotkey: 'KeyH', keyLabel: 'H', blurb: '+gold/tile captured' },
+  {
+    id: 'mint',
+    name: 'Mint',
+    hotkey: 'KeyR',
+    keyLabel: 'R',
+    blurb: 'Earns gold on this tile. The higher its culture, the more it pays.',
+  },
+  {
+    id: 'trading-post',
+    name: 'Trading Post',
+    hotkey: 'KeyT',
+    keyLabel: 'T',
+    blurb: 'Earns gold for each neutral tile next to it. Best on the frontier.',
+  },
+  {
+    id: 'academy',
+    name: 'Academy',
+    hotkey: 'KeyY',
+    keyLabel: 'Y',
+    blurb: 'Spreads your culture nearby and converts foreign culture. Always at full strength.',
+  },
+  {
+    id: 'fortress',
+    name: 'Fortress',
+    hotkey: 'KeyF',
+    keyLabel: 'F',
+    blurb: 'Speeds you up on your own land. Stronger when its culture is high.',
+  },
+  {
+    id: 'barracks',
+    name: 'Barracks',
+    hotkey: 'KeyG',
+    keyLabel: 'G',
+    blurb: 'Speeds you up off your land. Stronger when its culture is high.',
+  },
+  {
+    id: 'beacon',
+    name: 'Beacon',
+    hotkey: 'KeyH',
+    keyLabel: 'H',
+    blurb: 'Pays extra gold for each tile you capture. Stronger when its culture is high.',
+  },
 ]
 
 const BY_HOTKEY = new Map(BUILDINGS.map((building) => [building.hotkey, building.id]))
@@ -88,43 +124,47 @@ export function previewEffect(id: BuildingId, culturePct: number): EffectPreview
   switch (id) {
     case 'mint': {
       const scaledNumber = BUILDING_STATS.mint.perSecond * scale
-      return { scaledNumber, baseLabel: `+${num(BUILDING_STATS.mint.perSecond)}/s`, scaledLabel: `+${num(scaledNumber)}/s` }
+      return {
+        scaledNumber,
+        baseLabel: `${num(BUILDING_STATS.mint.perSecond)} gold per second at full culture`,
+        scaledLabel: `${num(scaledNumber)} gold per second at this culture`,
+      }
     }
     case 'trading-post': {
       const full = BUILDING_STATS.tradingPost.rates[3] ?? 0
       const scaledNumber = full * scale
       return {
         scaledNumber,
-        baseLabel: `3n +${num(full, 0)}/s`,
-        scaledLabel: `3n +${num(scaledNumber)}/s`,
+        baseLabel: `${num(full, 0)} gold per second with 3 neutral neighbors, at full culture`,
+        scaledLabel: `${num(scaledNumber)} gold per second with 3 neutral neighbors`,
       }
     }
     case 'academy': {
-      const label = `+${num(BUILDING_STATS.academy.spread, 0)}% · convert ${num(BUILDING_STATS.academy.convert, 0)} · r${BUILDING_STATS.academy.radius}`
+      const label = `Adds ${num(BUILDING_STATS.academy.spread, 0)} culture per minute within ${BUILDING_STATS.academy.radius} tiles, and converts ${num(BUILDING_STATS.academy.convert, 0)}, even at 0%`
       return { scaledNumber: BUILDING_STATS.academy.spread, baseLabel: label, scaledLabel: label }
     }
     case 'fortress': {
       const scaledNumber = BUILDING_STATS.fortress.speedBonus * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.fortress.speedBonus * 100, 0)}% own land`,
-        scaledLabel: `+${num(scaledNumber * 100, 0)}% own land`,
+        baseLabel: `${num(BUILDING_STATS.fortress.speedBonus * 100, 0)}% faster on your land at full culture`,
+        scaledLabel: `${num(scaledNumber * 100, 0)}% faster on your land at this culture`,
       }
     }
     case 'barracks': {
       const scaledNumber = BUILDING_STATS.barracks.speedBonus * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.barracks.speedBonus * 100, 0)}% off land`,
-        scaledLabel: `+${num(scaledNumber * 100, 0)}% off land`,
+        baseLabel: `${num(BUILDING_STATS.barracks.speedBonus * 100, 0)}% faster off your land at full culture`,
+        scaledLabel: `${num(scaledNumber * 100, 0)}% faster off your land at this culture`,
       }
     }
     case 'beacon': {
       const scaledNumber = BUILDING_STATS.beacon.goldPerTile * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.beacon.goldPerTile)}/tile`,
-        scaledLabel: `+${num(scaledNumber)}/tile`,
+        baseLabel: `${num(BUILDING_STATS.beacon.goldPerTile)} gold per captured tile at full culture`,
+        scaledLabel: `${num(scaledNumber)} gold per captured tile at this culture`,
       }
     }
   }
