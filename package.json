@@ -3,13 +3,25 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "server": "tsx server/index.ts",
+    "build": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json && vite build && node scripts/build-server.mjs",
+    "start": "node dist-server/index.js",
     "test": "vitest run",
     "preview": "vite preview"
   },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
   "devDependencies": {
+    "@types/node": "^22.15.21",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.25.5",
+    "tsx": "^4.20.3",
     "typescript": "^5.7.2",
     "vite": "^6.0.6",
     "vitest": "^3.0.5"

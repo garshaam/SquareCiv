@@ -43,6 +43,8 @@ export interface Player {
   /** While the clock is below this, spawn speed is reduced. */
   calmUntil: number
   lastDeath: string
+  /** Disconnected. Dead, and will not respawn. */
+  departed: boolean
   brain: BotBrain
 }
 

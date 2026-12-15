@@ -122,8 +122,24 @@ describe('culture-scaled effects', () => {
     const high = previewEffect('academy', 100)
     expect(low.scaledNumber).toBe(high.scaledNumber)
     expect(low.scaledLabel).toBe(high.baseLabel)
-    expect(high.baseLabel).toContain('r2')
-    expect(low.scaledLabel.length).toBeLessThan(40)
+    expect(high.baseLabel.toLowerCase()).toContain('culture')
+    expect(high.baseLabel).toContain('even at 0%')
+  })
+
+  it('describes each building in short plain sentences', () => {
+    for (const building of BUILDINGS) {
+      const sentences = building.blurb.split(/(?<=\.)\s+/).filter(Boolean)
+      expect(sentences.length).toBeGreaterThanOrEqual(1)
+      expect(sentences.length).toBeLessThanOrEqual(2)
+      expect(building.blurb.endsWith('.')).toBe(true)
+      expect(building.blurb.length).toBeGreaterThan(40)
+      expect(building.blurb).not.toMatch(/3n|\+\d|\/s/)
+    }
+    expect(BUILDINGS.find((building) => building.id === 'trading-post')?.blurb).toBe(
+      'Earns gold for each neutral tile next to it. Best on the frontier.',
+    )
+    expect(previewEffect('trading-post', 100).baseLabel).not.toMatch(/3n/)
+    expect(previewEffect('mint', 100).baseLabel.toLowerCase()).toContain('gold per second')
   })
 
   it('applies fortress speed on own land and barracks speed off it, then caps', () => {

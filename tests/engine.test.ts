@@ -3,6 +3,7 @@ import { BUILDING_STATS } from '../src/config'
 import { totalCulture } from '../src/game/culture'
 import { BOT_COUNT } from '../src/config'
 import { RESPAWN_DELAY_MS } from '../src/config'
+import { opposite } from '../src/game/direction'
 import {
   Dir,
   advanceCell,
@@ -56,6 +57,22 @@ describe('movement', () => {
 })
 
 describe('spawn', () => {
+  it('keeps a player inside home when their first steer is a reverse', () => {
+    for (const seed of [1, 2, 4, 7, 11, 19, 42]) {
+      const state = createGame({ seed, botCount: 0 })
+      update(state, 8_000)
+      const human = state.players[0]
+      expect(human.alive).toBe(true)
+      const wanted = opposite(human.dir)
+      queueDirection(state, 'you', wanted)
+      for (let i = 0; i < 36; i++) advanceCell(state, 'you')
+      expect(human.alive, `seed ${seed}`).toBe(true)
+      expect(human.dir, `seed ${seed}`).toBe(wanted)
+      expect(human.x, `seed ${seed}`).toBeGreaterThan(0)
+      expect(human.y, `seed ${seed}`).toBeGreaterThan(0)
+    }
+  })
+
   it('circles inside the home square until the player steers', () => {
     const state = createGame({ seed: 4, botCount: 0 })
     update(state, 8_000)
@@ -163,6 +180,7 @@ function foe(over: Partial<Player> = {}): Player {
     respawnAt: 0,
     calmUntil: 0,
     lastDeath: '',
+    departed: false,
     brain: {
       mode: 'raid',
       stage: 2,

@@ -2,16 +2,41 @@
 
 A browser territory game in the spirit of splix.io, with a culture percentage on every square and buildings whose strength grows with that culture.
 
+Offline against bots:
+
 ```bash
 npm install
 npm run dev
 ```
 
-Then open `http://localhost:5188`. The dev server is pinned to that port so it does not collide with other local apps. `npm run preview` serves the production build on port `4188`.
+Then open `http://localhost:5188` and choose **Play vs bots**. The dev server is pinned to that port so it does not collide with other local apps.
+
+Online (two terminals). The game server defaults to port `8080`. Vite on `5188` proxies the WebSocket to it.
 
 ```bash
-npm test        # simulation tests
-npm run build   # typecheck and production bundle
+npm install
+npm run server
+```
+
+```bash
+npm run dev
+```
+
+Open `http://localhost:5188` in two browser windows. Create a lobby, share the 3-digit code, join, and start. Up to 10 players. The host can fill empty slots with bots.
+
+Production, one port for the page and the WebSocket:
+
+```bash
+npm install
+npm run build
+npm run start
+```
+
+Open `http://localhost:8080`. Set `PORT` to change it. Hosting on EC2, including the auto-update timer, is in [`deploy/README.md`](deploy/README.md).
+
+```bash
+npm test
+npm run build
 ```
 
 ## How to play
@@ -81,7 +106,10 @@ All of the numbers above, plus the grid size, move speed, bot count, and buildin
 - `src/game/engine.ts` — movement, combat, respawn
 - `src/game/ai.ts` — bot raids
 - `src/render/` — canvas drawing
-- `src/main.ts` — input, HUD, build menu
-- `tests/` — capture, culture, income, buildings, and a short simulated match
+- `src/main.ts` — input, HUD, build menu, lobby
+- `src/net/` — lobby codes, snapshots, authoritative match
+- `server/` — HTTP plus WebSocket on one port
+- `deploy/` — EC2 service, update timer, and optional GitHub Action
+- `tests/` — capture, culture, income, buildings, lobbies, and sync
 
-Stack: TypeScript, Vite, and a single canvas. No runtime dependencies.
+Stack: TypeScript, Vite, and a single canvas. The multiplayer server uses the `ws` package. The simulation modules are shared with that server, so the client cannot grant itself gold or land by editing local state.
