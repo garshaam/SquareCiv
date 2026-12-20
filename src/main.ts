@@ -249,8 +249,14 @@ function placeBrush(x: number, y: number): void {
     tone(160, 0.09, 'sawtooth')
     return
   }
-  if (mode === 'online') net?.send({ type: 'build', x, y, building: brush })
-  else tryBuild(state, human.id, x, y, brush)
+  if (mode === 'online') {
+    if (!net?.isOpen) return
+    net.send({ type: 'build', x, y, building: brush })
+  } else if (!tryBuild(state, human.id, x, y, brush)) {
+    return
+  }
+  // The next building needs a new tile click, so a hotkey cannot replace this one.
+  if (selected?.x === x && selected.y === y) selected = null
 }
 
 function armBrush(id: BuildingId): void {
