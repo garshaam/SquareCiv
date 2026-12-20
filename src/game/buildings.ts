@@ -1,6 +1,6 @@
 import { BUILDING_STATS } from '../config'
 
-export type BuildingId = 'mint' | 'trading-post' | 'academy' | 'fortress' | 'barracks' | 'beacon'
+export type BuildingId = 'mint' | 'trading-post' | 'fortress' | 'base' | 'camp' | 'beacon'
 
 export interface BuildingDef {
   id: BuildingId
@@ -27,25 +27,25 @@ export const BUILDINGS: readonly BuildingDef[] = [
     blurb: 'Earns gold for each neutral tile next to it. Best on the frontier.',
   },
   {
-    id: 'academy',
-    name: 'Academy',
-    hotkey: 'KeyY',
-    keyLabel: 'Y',
-    blurb: 'Spreads your culture nearby and converts foreign culture. Always at full strength.',
-  },
-  {
     id: 'fortress',
     name: 'Fortress',
+    hotkey: 'KeyY',
+    keyLabel: 'Y',
+    blurb: 'Slows enemies on your land within 3 tiles. Each one multiplies their speed, down to a minimum.',
+  },
+  {
+    id: 'base',
+    name: 'Base',
     hotkey: 'KeyF',
     keyLabel: 'F',
     blurb: 'Speeds you up on your own land. Stronger when its culture is high.',
   },
   {
-    id: 'barracks',
-    name: 'Barracks',
+    id: 'camp',
+    name: 'Camp',
     hotkey: 'KeyG',
     keyLabel: 'G',
-    blurb: 'Speeds you up off your land. Stronger when its culture is high.',
+    blurb: 'Speeds you up off your land. Stronger when this tile has less of your culture.',
   },
   {
     id: 'beacon',
@@ -71,9 +71,9 @@ export function buildingDef(id: BuildingId): BuildingDef {
 const STAT_KEY = {
   mint: 'mint',
   'trading-post': 'tradingPost',
-  academy: 'academy',
   fortress: 'fortress',
-  barracks: 'barracks',
+  base: 'base',
+  camp: 'camp',
   beacon: 'beacon',
 } as const
 
@@ -109,8 +109,12 @@ export function placeBuilding(args: {
 
 export interface EffectPreview {
   scaledNumber: number
-  baseLabel: string
-  scaledLabel: string
+  /** Effect at 0% culture on the building's tile. */
+  atZero: string
+  /** Effect at 100% culture on the building's tile. */
+  atFull: string
+  /** Effect at the culture passed to previewEffect. */
+  atCulture: string
 }
 
 function num(value: number, digits = 2): string {
@@ -118,16 +122,27 @@ function num(value: number, digits = 2): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '')
 }
 
-/** Primary magnitude at this culture. 100% culture returns the configured base. */
+function rising(culturePct: number): number {
+  return culturePct / 100
+}
+
+/** Camp strength. 0% culture is the full bonus. 100% culture is nothing. */
+function falling(culturePct: number): number {
+  return Math.max(0, (100 - culturePct) / 100)
+}
+
+/** Primary magnitude at this culture. */
 export function previewEffect(id: BuildingId, culturePct: number): EffectPreview {
-  const scale = culturePct / 100
+  const scale = rising(culturePct)
   switch (id) {
     case 'mint': {
-      const scaledNumber = BUILDING_STATS.mint.perSecond * scale
+      const full = BUILDING_STATS.mint.perSecond
+      const scaledNumber = full * scale
       return {
         scaledNumber,
-        baseLabel: `${num(BUILDING_STATS.mint.perSecond)} gold per second at full culture`,
-        scaledLabel: `${num(scaledNumber)} gold per second at this culture`,
+        atZero: `${num(0)} gold per second`,
+        atFull: `${num(full)} gold per second`,
+        atCulture: `${num(scaledNumber)} gold per second`,
       }
     }
     case 'trading-post': {
@@ -135,51 +150,74 @@ export function previewEffect(id: BuildingId, culturePct: number): EffectPreview
       const scaledNumber = full * scale
       return {
         scaledNumber,
-        baseLabel: `${num(full, 0)} gold per second with 3 neutral neighbors, at full culture`,
-        scaledLabel: `${num(scaledNumber)} gold per second with 3 neutral neighbors`,
+        atZero: `${num(0, 0)} gold per second with 3 neutral neighbors`,
+        atFull: `${num(full, 0)} gold per second with 3 neutral neighbors`,
+        atCulture: `${num(scaledNumber)} gold per second with 3 neutral neighbors`,
       }
-    }
-    case 'academy': {
-      const label = `Adds ${num(BUILDING_STATS.academy.spread, 0)} culture per minute within ${BUILDING_STATS.academy.radius} tiles, and converts ${num(BUILDING_STATS.academy.convert, 0)}, even at 0%`
-      return { scaledNumber: BUILDING_STATS.academy.spread, baseLabel: label, scaledLabel: label }
     }
     case 'fortress': {
-      const scaledNumber = BUILDING_STATS.fortress.speedBonus * scale
+      const label = `Enemies on your land within ${BUILDING_STATS.fortress.radius} tiles move at ${num(BUILDING_STATS.fortress.speedFactor * 100, 0)}% speed for each fortress, down to ${num(BUILDING_STATS.fortress.minSpeed * 100, 0)}%`
       return {
-        scaledNumber,
-        baseLabel: `${num(BUILDING_STATS.fortress.speedBonus * 100, 0)}% faster on your land at full culture`,
-        scaledLabel: `${num(scaledNumber * 100, 0)}% faster on your land at this culture`,
+        scaledNumber: BUILDING_STATS.fortress.speedFactor,
+        atZero: label,
+        atFull: label,
+        atCulture: label,
       }
     }
-    case 'barracks': {
-      const scaledNumber = BUILDING_STATS.barracks.speedBonus * scale
+    case 'base': {
+      const full = BUILDING_STATS.base.speedBonus * 100
+      const scaledNumber = BUILDING_STATS.base.speedBonus * scale
       return {
         scaledNumber,
-        baseLabel: `${num(BUILDING_STATS.barracks.speedBonus * 100, 0)}% faster off your land at full culture`,
-        scaledLabel: `${num(scaledNumber * 100, 0)}% faster off your land at this culture`,
+        atZero: `${num(0, 0)}% faster on your land`,
+        atFull: `${num(full, 0)}% faster on your land`,
+        atCulture: `${num(scaledNumber * 100, 0)}% faster on your land`,
+      }
+    }
+    case 'camp': {
+      const full = BUILDING_STATS.camp.speedBonus * 100
+      const scaledNumber = BUILDING_STATS.camp.speedBonus * falling(culturePct)
+      return {
+        scaledNumber,
+        atZero: `${num(full, 0)}% faster off your land`,
+        atFull: `${num(0, 0)}% faster off your land`,
+        atCulture: `${num(scaledNumber * 100, 0)}% faster off your land`,
       }
     }
     case 'beacon': {
-      const scaledNumber = BUILDING_STATS.beacon.goldPerTile * scale
+      const full = BUILDING_STATS.beacon.goldPerTile
+      const scaledNumber = full * scale
       return {
         scaledNumber,
-        baseLabel: `${num(BUILDING_STATS.beacon.goldPerTile)} gold per captured tile at full culture`,
-        scaledLabel: `${num(scaledNumber)} gold per captured tile at this culture`,
+        atZero: `${num(0)} gold per captured tile`,
+        atFull: `${num(full)} gold per captured tile`,
+        atCulture: `${num(scaledNumber)} gold per captured tile`,
       }
     }
   }
 }
 
+/** Speed from your bases on your land, or your camps off it. Camps fade as culture rises. */
 export function speedMultiplier(
-  onTerritory: boolean,
-  fortressCultures: readonly number[],
-  barracksCultures: readonly number[] = [],
+  onOwnLand: boolean,
+  baseCultures: readonly number[],
+  campCultures: readonly number[] = [],
 ): number {
-  const cultures = onTerritory ? fortressCultures : barracksCultures
-  const rate = onTerritory ? BUILDING_STATS.fortress.speedBonus : BUILDING_STATS.barracks.speedBonus
+  const cultures = onOwnLand ? baseCultures : campCultures
+  const rate = onOwnLand ? BUILDING_STATS.base.speedBonus : BUILDING_STATS.camp.speedBonus
   let bonus = 0
-  for (const culture of cultures) bonus += rate * (culture / 100)
+  for (const culture of cultures) bonus += rate * (onOwnLand ? rising(culture) : falling(culture))
   return 1 + Math.min(BUILDING_STATS.maxSpeedBonus, Math.max(0, bonus))
+}
+
+/**
+ * Enemy speed while they stand on your land, from how many of your fortresses
+ * reach that tile. Zero fortresses leaves speed unchanged.
+ */
+export function fortressSlow(count: number): number {
+  if (count <= 0) return 1
+  const slowed = BUILDING_STATS.fortress.speedFactor ** count
+  return Math.max(BUILDING_STATS.fortress.minSpeed, slowed)
 }
 
 export function formatSpeedPercent(multiplier: number): string {
@@ -199,8 +237,8 @@ export function chooseBotBuilding(money: number, avgCulture: number, rng: () => 
   if (affordable.length === 0) return null
   const prefer: BuildingId[] =
     avgCulture < 38
-      ? ['academy', 'mint', 'trading-post']
-      : ['mint', 'trading-post', 'fortress', 'barracks', 'beacon', 'academy']
+      ? ['camp', 'trading-post', 'mint']
+      : ['mint', 'trading-post', 'base', 'beacon', 'fortress']
   const weighted = affordable.filter((building) => prefer.includes(building.id))
   const pool = weighted.length > 0 ? weighted : affordable
   return pool[Math.floor(rng() * pool.length)].id

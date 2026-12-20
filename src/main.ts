@@ -442,9 +442,16 @@ function syncMenu(): void {
   title.append(name)
   const blurb = document.createElement('p')
   blurb.textContent = def.blurb
-  const effect = document.createElement('p')
-  effect.textContent = selected ? preview.scaledLabel : preview.baseLabel
-  menuDetail.append(title, blurb, effect)
+  const zero = document.createElement('p')
+  zero.textContent = `0% culture: ${preview.atZero}`
+  const full = document.createElement('p')
+  full.textContent = `100% culture: ${preview.atFull}`
+  menuDetail.append(title, blurb, zero, full)
+  if (selected) {
+    const here = document.createElement('p')
+    here.textContent = `This tile: ${preview.atCulture}`
+    menuDetail.append(here)
+  }
 }
 
 function showLobby(message: Extract<ServerMessage, { type: 'lobby' }>): void {

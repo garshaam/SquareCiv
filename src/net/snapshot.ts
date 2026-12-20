@@ -1,4 +1,4 @@
-import type { BuildingId } from '../game/buildings'
+import { BUILDINGS, type BuildingId } from '../game/buildings'
 import type { Dir } from '../game/direction'
 import type { BotBrain, Cell, GameState, Player } from '../game/types'
 import type { NetCell, NetPlayer, NetSnap } from './protocol'
@@ -15,7 +15,7 @@ const DUMMY_BRAIN: BotBrain = {
   lastBuild: 0,
 }
 
-const BUILDING_IDS = new Set<string>(['mint', 'trading-post', 'academy', 'fortress', 'barracks', 'beacon'])
+const BUILDING_IDS = new Set<string>(BUILDINGS.map((building) => building.id))
 
 export function cellSignature(cell: Cell): string {
   const cultures = Object.keys(cell.cultures)

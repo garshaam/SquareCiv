@@ -314,6 +314,61 @@ describe('buildings and growth in the simulation', () => {
     expect(tryBuild(state, 'you', 0, 0, 'beacon')).toBe(false)
   })
 
+  it('slows enemies on the owner land inside a fortress radius', () => {
+    const state = createGame({
+      cols: 12,
+      rows: 12,
+      botCount: 0,
+      humanStart: { x: 1, y: 1 },
+      humanDir: Dir.Right,
+      humanTerritory: [
+        { x: 1, y: 1 },
+        { x: 2, y: 2 },
+        { x: 3, y: 2 },
+        { x: 4, y: 2 },
+        { x: 5, y: 2 },
+        { x: 8, y: 2 },
+        { x: 2, y: 6 },
+        { x: 9, y: 8 },
+      ],
+    })
+    getCell(state, 1, 1).building = 'base'
+    getCell(state, 2, 2).building = 'fortress'
+    getCell(state, 8, 2).building = 'fortress'
+    getCell(state, 9, 8).building = 'fortress'
+    const enemy = foe({ x: 2, y: 2, queued: null, progress: 0 })
+    state.players.push(enemy)
+
+    const speedAt = (x: number, y: number) => {
+      enemy.x = x
+      enemy.y = y
+      enemy.progress = 0
+      update(state, 1)
+      return enemy.speed
+    }
+
+    update(state, 1)
+    expect(state.players[0].speed).toBeCloseTo(1 + BUILDING_STATS.base.speedBonus * 0.2, 5)
+    expect(speedAt(2, 2)).toBeCloseTo(0.4, 5)
+    expect(speedAt(2, 4)).toBeCloseTo(1, 5)
+    expect(speedAt(5, 2)).toBeCloseTo(0.16, 5)
+    expect(speedAt(2, 6)).toBeCloseTo(1, 5)
+    expect(speedAt(9, 9)).toBeCloseTo(1, 5)
+
+    getCell(state, 3, 2).building = 'fortress'
+    getCell(state, 4, 2).building = 'fortress'
+    expect(speedAt(2, 2)).toBeCloseTo(0.1, 5)
+
+    const camp = getCell(state, 9, 9)
+    camp.owner = 'foe'
+    camp.building = 'camp'
+    camp.cultures = { foe: 0 }
+    expect(speedAt(2, 4)).toBeCloseTo(1 + BUILDING_STATS.camp.speedBonus, 5)
+    camp.cultures = { foe: 100 }
+    expect(speedAt(2, 4)).toBeCloseTo(1, 5)
+    expect(speedAt(9, 9)).toBeCloseTo(1, 5)
+  })
+
   it('runs a seeded match with bots without falling over', () => {
     const state = createGame({ seed: 11 })
     expect(state.players).toHaveLength(1 + BOT_COUNT)

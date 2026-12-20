@@ -1,6 +1,6 @@
 # Square Civ
 
-A browser territory game in the spirit of splix.io, with a culture percentage on every square and buildings whose strength grows with that culture.
+A browser territory game in the spirit of splix.io, with a culture percentage on every square and buildings you buy with gold.
 
 Offline against bots:
 
@@ -56,19 +56,19 @@ Six buildings in a 3×2 grid. These keys never overlap movement:
 
 | | | |
 | --- | --- | --- |
-| **R** Mint | **T** Trading Post | **Y** Academy |
-| **F** Fortress | **G** Barracks | **H** Beacon |
+| **R** Mint | **T** Trading Post | **Y** Fortress |
+| **F** Base | **G** Camp | **H** Beacon |
 
-Costs and magnitudes are in `src/config.ts`. Every building effect is multiplied by the controlling culture on **that** tile (`effect = base × culture% / 100`).
+Costs and magnitudes are in `src/config.ts`. Mint, trading post, base, and beacon scale up with the controlling culture on **that** tile (`effect = base × culture% / 100`). A camp scales the other way, so it is strongest at 0% culture. A fortress ignores culture. The build menu lists every effect at 0% and at 100%.
 
 | Building | Role |
 | --- | --- |
-| Mint | +gold/s on this tile |
+| Mint | +gold/s on this tile. Nothing at 0% culture, full rate at 100%. |
 | Trading Post | +gold/s from adjacent neutral tiles; 2–3 neighbors pay faster than a mint |
-| Academy | Full +culture and convert in radius 2, even at 0% culture |
-| Fortress | +speed on your land |
-| Barracks | +speed on neutral and enemy land |
-| Beacon | +gold per captured tile |
+| Fortress | Slows enemies on your land within 3 tiles. Each one multiplies their speed by 0.4, down to 10%. Costs 2000. Neutral tiles and enemy tiles are unchanged. |
+| Base | +speed on your land. Nothing at 0% culture, full bonus at 100%. |
+| Camp | +speed on neutral and enemy land. Full bonus at 0% culture, nothing at 100%. |
+| Beacon | +gold per captured tile. Nothing at 0% culture, full payout at 100%. |
 
 Replacing a building costs the full new price. Bots build on empty land they own.
 
@@ -82,7 +82,7 @@ Every square stores a culture percent per player. The total on a square stays be
 - If a gain would push the total over 100%, your new share is kept and the other cultures shrink in proportion.
 - A tile's **border** is the de-jure owner's color. Its **fill** is whoever has the highest culture percent, brighter as that percent rises. Faint fill with no border is culture left after an elimination. Select a tile you own to read every player's exact percent.
 
-Income from a tile is `BASE_INCOME_PER_TILE_PER_SECOND × culture% / 100`, plus whatever buildings apply. A thinly held tile earns little; a devoted one earns much more, and the buildings on it do too.
+Income from a tile is `BASE_INCOME_PER_TILE_PER_SECOND × culture% / 100`, plus whatever buildings apply. A thinly held tile earns little. A devoted one earns much more, and a mint, base, or beacon on it does too. A camp is the building that wants the thin tile.
 
 ## Elimination and respawn
 

@@ -4,6 +4,7 @@ import {
   captureBonusGold,
   chooseBotBuilding,
   placeBuilding,
+  fortressSlow,
   speedMultiplier,
   type BuildingId,
 } from './buildings'
@@ -558,26 +559,41 @@ export function runCultureTick(state: GameState): void {
 }
 
 function speeds(state: GameState): Map<string, number> {
-  const forts = new Map<string, number[]>()
-  const barracks = new Map<string, number[]>()
+  const bases = new Map<string, number[]>()
+  const camps = new Map<string, number[]>()
+  const forts = new Map<string, { x: number; y: number }[]>()
   for (const player of state.players) {
+    bases.set(player.id, [])
+    camps.set(player.id, [])
     forts.set(player.id, [])
-    barracks.set(player.id, [])
   }
-  for (const cell of state.cells) {
-    if (!cell.owner) continue
-    const culture = cell.cultures[cell.owner] ?? 0
-    if (cell.building === 'fortress') forts.get(cell.owner)?.push(culture)
-    if (cell.building === 'barracks') barracks.get(cell.owner)?.push(culture)
+  for (let y = 0; y < state.rows; y++) {
+    for (let x = 0; x < state.cols; x++) {
+      const cell = getCell(state, x, y)
+      if (!cell.owner || !cell.building) continue
+      const culture = cell.cultures[cell.owner] ?? 0
+      if (cell.building === 'base') bases.get(cell.owner)?.push(culture)
+      else if (cell.building === 'camp') camps.get(cell.owner)?.push(culture)
+      else if (cell.building === 'fortress') forts.get(cell.owner)?.push({ x, y })
+    }
   }
+  const radius = BUILDING_STATS.fortress.radius
   const out = new Map<string, number>()
   for (const player of state.players) {
     if (!player.alive) continue
-    const here = inBounds(state, player.x, player.y) ? getCell(state, player.x, player.y) : null
-    out.set(
-      player.id,
-      speedMultiplier(here?.owner === player.id, forts.get(player.id) ?? [], barracks.get(player.id) ?? []),
-    )
+    const px = Math.floor(player.x)
+    const py = Math.floor(player.y)
+    const here = inBounds(state, px, py) ? getCell(state, px, py) : null
+    let speed = speedMultiplier(here?.owner === player.id, bases.get(player.id) ?? [], camps.get(player.id) ?? [])
+    const owner = here?.owner
+    if (owner && owner !== player.id) {
+      let count = 0
+      for (const fort of forts.get(owner) ?? []) {
+        if (Math.max(Math.abs(fort.x - px), Math.abs(fort.y - py)) <= radius) count++
+      }
+      speed *= fortressSlow(count)
+    }
+    out.set(player.id, speed)
   }
   return out
 }

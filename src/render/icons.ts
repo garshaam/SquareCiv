@@ -5,9 +5,9 @@ export function iconSvg(id: BuildingId): string {
   const body: Record<BuildingId, string> = {
     mint: '<path d="M12 3.5 19 12 12 20.5 5 12Z"/><path d="M12 8v8"/>',
     'trading-post': '<path d="M12 20.5V8M8 8h8M12 8 7 4.5M12 8l5-3.5"/>',
-    academy: '<path d="M4.5 8.5 12 5l7.5 3.5L12 12Z"/><path d="M7 10.2v4.2c1.6 1.3 3.2 1.8 5 1.8s3.4-.5 5-1.8v-4.2"/>',
     fortress: '<path d="M5 20.5V10.5h3V8h2.2v2.5h3.6V8H16V10.5h3v10"/>',
-    barracks: '<path d="M6 16.5 12 7l6 9.5M8.5 13.5h7"/>',
+    base: '<path d="M4.5 11.5 12 5.5l7.5 6M7 11.2V19h10v-7.8M10.5 19v-4h3v4"/>',
+    camp: '<path d="M6 16.5 12 7l6 9.5M8.5 13.5h7"/>',
     beacon:
       '<path d="M10 20.5V11l2-6 2 6v9.5"/><path d="M7 8.5c1.2-1 2.6-1.2 5-1.2M17 8.5c-1.2-1-2.6-1.2-5-1.2"/>',
   }
@@ -61,24 +61,22 @@ function traceIcon(ctx: CanvasRenderingContext2D, id: BuildingId): void {
       ctx.lineTo(16.5, 4.5)
       ctx.stroke()
       break
-    case 'academy':
+    case 'base':
       ctx.beginPath()
-      ctx.moveTo(4.5, 9)
+      ctx.moveTo(4.5, 11.5)
       ctx.lineTo(12, 5.5)
-      ctx.lineTo(19.5, 9)
-      ctx.lineTo(12, 12.5)
-      ctx.closePath()
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(7.2, 11)
-      ctx.lineTo(7.2, 15)
-      ctx.moveTo(16.8, 11)
-      ctx.lineTo(16.8, 15)
-      ctx.moveTo(7.2, 15)
-      ctx.quadraticCurveTo(12, 18, 16.8, 15)
+      ctx.lineTo(19.5, 11.5)
+      ctx.moveTo(7, 11.2)
+      ctx.lineTo(7, 19)
+      ctx.lineTo(17, 19)
+      ctx.lineTo(17, 11.2)
+      ctx.moveTo(10.5, 19)
+      ctx.lineTo(10.5, 15)
+      ctx.lineTo(13.5, 15)
+      ctx.lineTo(13.5, 19)
       ctx.stroke()
       break
-    case 'barracks':
+    case 'camp':
       ctx.beginPath()
       ctx.moveTo(6, 17)
       ctx.lineTo(12, 7)
