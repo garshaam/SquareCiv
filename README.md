@@ -1,17 +1,10 @@
 # Square Civ
 
-A browser territory game in the spirit of splix.io, with a culture percentage on every square and buildings you buy with gold.
+One Node process serves the page and the multiplayer WebSocket. Production listens on port **9001**. There is no separate web server.
 
-Offline against bots:
+Node.js 20 or newer. The EC2 steps below install Node 22.
 
-```bash
-npm install
-npm run dev
-```
-
-Then open `http://localhost:5188` and choose **Play vs bots**. The dev server is pinned to that port so it does not collide with other local apps.
-
-Online (two terminals). The game server defaults to port `9001`. Vite on `5188` proxies the WebSocket to it.
+## Run it on your machine
 
 ```bash
 npm install
@@ -22,9 +15,9 @@ npm run server
 npm run dev
 ```
 
-Open `http://localhost:5188` in two browser windows. Create a lobby, share the 3-digit code, join, and start. Up to 10 players. The host can fill empty slots with bots.
+The game server is `http://127.0.0.1:9001`. Vite is `http://localhost:5188` and proxies `/ws` to that server. Port 5188 is fixed so it does not collide with other local apps.
 
-Production, one port for the page and the WebSocket:
+Production, one port for the page and the socket:
 
 ```bash
 npm install
@@ -32,84 +25,144 @@ npm run build
 npm run start
 ```
 
-Open `http://localhost:9001`. Set `PORT` to change it. Hosting on EC2, including the auto-update timer, is in [`deploy/README.md`](deploy/README.md).
+Open `http://localhost:9001`. `PORT` changes the port. `HOST` changes the bind address (default `0.0.0.0`).
 
 ```bash
 npm test
+curl -fsS http://127.0.0.1:9001/health
+```
+
+`/health` returns `ok` when the process is up.
+
+## AWS EC2 setup (Ubuntu)
+
+- Name: whatever you like
+- OS: Ubuntu 64-bit (x86)
+- Type: a small instance is enough
+- Key pair: create or pick one, and keep the private key
+- Network: allow SSH from your IP. Add a custom TCP rule for port **9001**
+- Storage: the default small volume is enough
+
+This game does not use Nginx, so ports 80 and 443 are not required.
+
+### Security group ports
+
+- **22** (SSH), opened only to your IP
+- **9001** (game), custom TCP. Use your IP while you are testing, or `0.0.0.0/0` if anyone should be able to open the game
+
+### Login
+
+SSH in as `ubuntu`. On Windows, PuTTY or `ssh -i your-key.pem ubuntu@<public-ip>` both work.
+
+```bash
+ssh -i your-key.pem ubuntu@<public-ip>
+```
+
+## Install dependencies
+
+```bash
+sudo apt-get update
+sudo apt-get install -y git curl ca-certificates
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+node -v
+npm -v
+```
+
+Amazon Linux uses `dnf` instead of `apt-get`. Install git, then Node.js 22 from NodeSource, or from `dnf` if that package is 20 or newer.
+
+## Clone the repo
+
+If the repo is private, use a deploy key or a personal access token. The update timer later runs `git fetch` as this same user, so the credential has to work without a prompt.
+
+```bash
+sudo mkdir -p /opt/square-civ
+sudo chown "$USER":"$USER" /opt/square-civ
+git clone https://github.com/garshaam/SquareCiv.git /opt/square-civ
+cd /opt/square-civ
+npm ci
 npm run build
 ```
 
-## How to play
+## Install the service and the update timer
 
-You are always moving. **WASD** or the **arrow keys** queue a turn that lands on the next grid line. An instant 180° reverse is ignored; turn through a corner instead.
+The service runs the built server. The timer checks `origin/main` about once a minute and restarts only when there are new commits.
 
-- Land you already own is safe.
-- Stepping outside leaves a trail. Crossing **your own trail** eliminates you. Crossing **someone else's trail** eliminates them.
-- Return to your own land and the trail, plus every square it fully encloses, becomes yours. The map border is fatal.
-- The edge of the arena is a wall. Touching it eliminates you.
-- **R T Y / F G H** arms a building. Click tiles you own. **Esc** clears it. **P** pauses.
-- Click a tile you own to read its culture breakdown. With a brush armed, that click also builds.
+```bash
+sudo cp deploy/square-civ.service /etc/systemd/system/square-civ.service
+sudo cp deploy/square-civ-update.service /etc/systemd/system/square-civ-update.service
+sudo cp deploy/square-civ-update.timer /etc/systemd/system/square-civ-update.timer
+```
 
-### Build hotkeys
+Edit those files first if the user is not `ubuntu` or the checkout is not `/opt/square-civ`.
 
-Six buildings in a 3×2 grid. These keys never overlap movement:
+The updater restarts the game through `systemctl`. Allow that without a password:
 
-| | | |
-| --- | --- | --- |
-| **R** Mint | **T** Trading Post | **Y** Fortress |
-| **F** Base | **G** Camp | **H** Beacon |
+```bash
+echo "$USER ALL=(root) NOPASSWD: /usr/bin/systemctl restart square-civ, /bin/systemctl restart square-civ" | sudo tee /etc/sudoers.d/square-civ
+sudo chmod 440 /etc/sudoers.d/square-civ
+```
 
-Costs and magnitudes are in `src/config.ts`. Mint, trading post, base, and beacon scale up with the controlling culture on **that** tile (`effect = base × culture% / 100`). A camp scales the other way, so it is strongest at 0% culture. A fortress ignores culture. The build menu lists every effect at 0% and at 100%.
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now square-civ
+sudo systemctl enable --now square-civ-update.timer
+```
 
-| Building | Role |
+Open `http://<instance-public-ip>:9001`.
+
+## Update the server
+
+The timer does this for you. To do it by hand:
+
+```bash
+cd /opt/square-civ
+deploy/update.sh
+```
+
+`deploy/update.sh` fetches `origin/main`. If HEAD already matches, it exits and does not restart. If there are new commits, it fast-forwards, runs `npm ci`, runs `npm run build`, and restarts `square-civ`.
+
+`BRANCH` and `SERVICE_NAME` override the defaults (`main` and `square-civ`).
+
+## Logs
+
+```bash
+sudo journalctl -u square-civ -f
+sudo journalctl -u square-civ-update.service -n 50 --no-pager
+systemctl list-timers square-civ-update.timer
+curl -fsS http://127.0.0.1:9001/health
+```
+
+## Optional: deploy on push with GitHub Actions
+
+The timer is enough. `.github/workflows/deploy.yml` is an alternative that SSHs in and runs the same script on every push to `main`. It does nothing until you add these repository secrets:
+
+| Secret | Example |
 | --- | --- |
-| Mint | +gold/s on this tile. Nothing at 0% culture, full rate at 100%. |
-| Trading Post | +gold/s from adjacent neutral tiles; 2–3 neighbors pay faster than a mint |
-| Fortress | Slows enemies on your land within 3 tiles. Each one multiplies their speed by 0.4, down to 10%. Costs 2000. Neutral tiles and enemy tiles are unchanged. |
-| Base | +speed on your land. Nothing at 0% culture, full bonus at 100%. |
-| Camp | +speed on neutral and enemy land. Full bonus at 0% culture, nothing at 100%. |
-| Beacon | +gold per captured tile. Nothing at 0% culture, full payout at 100%. |
+| `DEPLOY_HOST` | EC2 public IP or DNS |
+| `DEPLOY_USER` | `ubuntu` |
+| `DEPLOY_SSH_KEY` | Private key that can SSH in |
+| `DEPLOY_PORT` | `22` (optional) |
 
-Replacing a building costs the full new price. Bots build on empty land they own.
+The instance still needs git credentials, because the script pulls `main` rather than copying files from the runner. You can also run the workflow by hand from the Actions tab (`workflow_dispatch`).
 
-## Culture
+## Config files
 
-Every square stores a culture percent per player. The total on a square stays between 0% and 100%.
+- `server/index.ts` reads `PORT` (default 9001) and `HOST` (default `0.0.0.0`).
+- `vite.config.ts` pins the dev server to port 5188 and proxies `/ws` to `127.0.0.1:9001`. Preview is port 4188.
+- `deploy/square-civ.service` is the systemd unit. It sets `PORT=9001` and `NODE_ENV=production`, and starts `node dist-server/index.js`.
+- `deploy/square-civ-update.service` runs `deploy/update.sh` once.
+- `deploy/square-civ-update.timer` starts that unit about a minute after boot and about once a minute after that.
+- `deploy/update.sh` fast-forwards `main`, installs, builds, and restarts the service.
+- `.github/workflows/deploy.yml` is the optional SSH deploy. It skips itself when the secrets above are missing.
 
-- A square gets `INITIAL_CONQUEST_CULTURE_PCT` (default **20%**) only the first time anyone owns it.
-- Capturing a square that was owned before, including your own lost land, does not add culture. The percentages stay, and your share grows from whatever you already have, including 0%.
-- While you hold a square, your share grows by `CULTURE_INCREMENT_PCT` (default **10%**) every `CULTURE_TICK_INTERVAL_MS` (default **60 seconds**). The HUD counts down to the next tick.
-- If a gain would push the total over 100%, your new share is kept and the other cultures shrink in proportion.
-- A tile's **border** is the de-jure owner's color. Its **fill** is whoever has the highest culture percent, brighter as that percent rises. Faint fill with no border is culture left after an elimination. Select a tile you own to read every player's exact percent.
+## Common issues
 
-Income from a tile is `BASE_INCOME_PER_TILE_PER_SECOND × culture% / 100`, plus whatever buildings apply. A thinly held tile earns little. A devoted one earns much more, and a mint, base, or beacon on it does too. A camp is the building that wants the thin tile.
-
-## Elimination and respawn
-
-Dying releases your territory and removes buildings on it. Culture percents stay on those squares. You keep `DEATH_MONEY_KEPT` of your gold (and at least `RESPAWN_MONEY_FLOOR`), then respawn on a fresh block after `RESPAWN_DELAY_MS` if a clear square exists. If it does not, you wait. When only one player is alive and nobody else can spawn, the match ends.
-
-Until you press a direction you stay inside your new home. In that home state, and during the short calm after spawn, other players can eliminate you by running into you, and you cannot eliminate them.
-
-Bots expand, close loops, and occasionally build. They have their own colors and names.
-
-## Tuning
-
-All of the numbers above, plus the grid size, move speed, bot count, and building stats, live in [`src/config.ts`](src/config.ts). Lower `CULTURE_TICK_INTERVAL_MS` if you want culture to climb faster while you are learning the map.
-
-## Project layout
-
-- `src/config.ts` — tunable rules
-- `src/game/capture.ts` — flood-fill enclosure
-- `src/game/culture.ts` — conquest, growth, conversion
-- `src/game/economy.ts` — culture-scaled income
-- `src/game/buildings.ts` — placement and scaled effects
-- `src/game/engine.ts` — movement, combat, respawn
-- `src/game/ai.ts` — bot raids
-- `src/render/` — canvas drawing
-- `src/main.ts` — input, HUD, build menu, lobby
-- `src/net/` — lobby codes, snapshots, authoritative match
-- `server/` — HTTP plus WebSocket on one port
-- `deploy/` — EC2 service, update timer, and optional GitHub Action
-- `tests/` — capture, culture, income, buildings, lobbies, and sync
-
-Stack: TypeScript, Vite, and a single canvas. The multiplayer server uses the `ws` package. The simulation modules are shared with that server, so the client cannot grant itself gold or land by editing local state.
+- The page does not load from outside the instance: open TCP **9001** in the security group. Ports 80 and 443 are not the game.
+- `/health` fails on the box: `sudo systemctl status square-civ` and `sudo journalctl -u square-civ -n 80 --no-pager`. A missing `dist-server/index.js` means `npm run build` has not been run in `/opt/square-civ`.
+- The timer builds but the live process stays on the old commit: the sudoers rule is missing, so `systemctl restart` was refused. Check `journalctl -u square-civ-update.service`.
+- `git fetch` in the timer asks for a password or fails: the `ubuntu` user has no non-interactive credential. Add a deploy key or store a token for that user.
+- Port 9001 is already in use: `sudo lsof -i :9001`, then stop the other process or change `PORT` in `deploy/square-civ.service` and run `sudo systemctl daemon-reload && sudo systemctl restart square-civ`.
+- Local `npm run dev` says port 5188 is taken: another Vite is still running. The port is pinned on purpose.
+- Online play from `npm run dev` cannot connect: the game server is not running. Start it with `npm run server` before Vite. Vite only proxies `/ws` to port 9001.
+- `npm ci` fails: use the lockfile from the commit you checked out. Do not mix `npm install` on the server with a half-updated tree.
