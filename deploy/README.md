@@ -1,6 +1,6 @@
 # Host Square Civ on EC2
 
-One Node process serves the built client and the WebSocket game on the same port (`PORT`, default **8080**). A timer pulls `main` about once a minute and restarts only when there are new commits.
+One Node process serves the built client and the WebSocket game on the same port (`PORT`, default **9001**). A timer pulls `main` about once a minute and restarts only when there are new commits.
 
 Replace `ubuntu` below if your SSH user is different. The game listens on `0.0.0.0` so a security-group rule can reach it.
 
@@ -47,7 +47,7 @@ sudo systemctl enable --now square-civ
 sudo systemctl enable --now square-civ-update.timer
 ```
 
-Open TCP **8080** in the instance security group (source your IP, or `0.0.0.0/0` if the game is public). Then open `http://<instance-public-ip>:8080`.
+Open TCP **9001** in the instance security group (source your IP, or `0.0.0.0/0` if the game is public). Then open `http://<instance-public-ip>:9001`.
 
 ## Logs
 
@@ -55,7 +55,7 @@ Open TCP **8080** in the instance security group (source your IP, or `0.0.0.0/0`
 sudo journalctl -u square-civ -f
 sudo journalctl -u square-civ-update.service -n 50 --no-pager
 systemctl list-timers square-civ-update.timer
-curl -fsS http://127.0.0.1:8080/health
+curl -fsS http://127.0.0.1:9001/health
 ```
 
 `/health` returns `ok` when the process is up.

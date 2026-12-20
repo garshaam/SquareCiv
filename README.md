@@ -11,7 +11,7 @@ npm run dev
 
 Then open `http://localhost:5188` and choose **Play vs bots**. The dev server is pinned to that port so it does not collide with other local apps.
 
-Online (two terminals). The game server defaults to port `8080`. Vite on `5188` proxies the WebSocket to it.
+Online (two terminals). The game server defaults to port `9001`. Vite on `5188` proxies the WebSocket to it.
 
 ```bash
 npm install
@@ -32,7 +32,7 @@ npm run build
 npm run start
 ```
 
-Open `http://localhost:8080`. Set `PORT` to change it. Hosting on EC2, including the auto-update timer, is in [`deploy/README.md`](deploy/README.md).
+Open `http://localhost:9001`. Set `PORT` to change it. Hosting on EC2, including the auto-update timer, is in [`deploy/README.md`](deploy/README.md).
 
 ```bash
 npm test
