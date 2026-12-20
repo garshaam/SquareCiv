@@ -3,6 +3,7 @@ import { BUILDING_STATS } from '../src/config'
 import { totalCulture } from '../src/game/culture'
 import { BOT_COUNT } from '../src/config'
 import { RESPAWN_DELAY_MS } from '../src/config'
+import { opposite } from '../src/game/direction'
 import {
   Dir,
   advanceCell,
@@ -56,6 +57,22 @@ describe('movement', () => {
 })
 
 describe('spawn', () => {
+  it('keeps a player inside home when their first steer is a reverse', () => {
+    for (const seed of [1, 2, 4, 7, 11, 19, 42]) {
+      const state = createGame({ seed, botCount: 0 })
+      update(state, 8_000)
+      const human = state.players[0]
+      expect(human.alive).toBe(true)
+      const wanted = opposite(human.dir)
+      queueDirection(state, 'you', wanted)
+      for (let i = 0; i < 36; i++) advanceCell(state, 'you')
+      expect(human.alive, `seed ${seed}`).toBe(true)
+      expect(human.dir, `seed ${seed}`).toBe(wanted)
+      expect(human.x, `seed ${seed}`).toBeGreaterThan(0)
+      expect(human.y, `seed ${seed}`).toBeGreaterThan(0)
+    }
+  })
+
   it('circles inside the home square until the player steers', () => {
     const state = createGame({ seed: 4, botCount: 0 })
     update(state, 8_000)
@@ -163,6 +180,7 @@ function foe(over: Partial<Player> = {}): Player {
     respawnAt: 0,
     calmUntil: 0,
     lastDeath: '',
+    departed: false,
     brain: {
       mode: 'raid',
       stage: 2,
@@ -294,6 +312,61 @@ describe('buildings and growth in the simulation', () => {
     expect(state.players[0].money).toBeCloseTo(1000 - BUILDING_STATS.mint.cost, 5)
     expect(incomePerSecond(state, 'you')).toBeGreaterThan(before)
     expect(tryBuild(state, 'you', 0, 0, 'beacon')).toBe(false)
+  })
+
+  it('slows enemies on the owner land inside a fortress radius', () => {
+    const state = createGame({
+      cols: 12,
+      rows: 12,
+      botCount: 0,
+      humanStart: { x: 1, y: 1 },
+      humanDir: Dir.Right,
+      humanTerritory: [
+        { x: 1, y: 1 },
+        { x: 2, y: 2 },
+        { x: 3, y: 2 },
+        { x: 4, y: 2 },
+        { x: 5, y: 2 },
+        { x: 8, y: 2 },
+        { x: 2, y: 6 },
+        { x: 9, y: 8 },
+      ],
+    })
+    getCell(state, 1, 1).building = 'base'
+    getCell(state, 2, 2).building = 'fortress'
+    getCell(state, 8, 2).building = 'fortress'
+    getCell(state, 9, 8).building = 'fortress'
+    const enemy = foe({ x: 2, y: 2, queued: null, progress: 0 })
+    state.players.push(enemy)
+
+    const speedAt = (x: number, y: number) => {
+      enemy.x = x
+      enemy.y = y
+      enemy.progress = 0
+      update(state, 1)
+      return enemy.speed
+    }
+
+    update(state, 1)
+    expect(state.players[0].speed).toBeCloseTo(1 + BUILDING_STATS.base.speedBonus * 0.2, 5)
+    expect(speedAt(2, 2)).toBeCloseTo(0.4, 5)
+    expect(speedAt(2, 4)).toBeCloseTo(1, 5)
+    expect(speedAt(5, 2)).toBeCloseTo(0.16, 5)
+    expect(speedAt(2, 6)).toBeCloseTo(1, 5)
+    expect(speedAt(9, 9)).toBeCloseTo(1, 5)
+
+    getCell(state, 3, 2).building = 'fortress'
+    getCell(state, 4, 2).building = 'fortress'
+    expect(speedAt(2, 2)).toBeCloseTo(0.1, 5)
+
+    const camp = getCell(state, 9, 9)
+    camp.owner = 'foe'
+    camp.building = 'camp'
+    camp.cultures = { foe: 0 }
+    expect(speedAt(2, 4)).toBeCloseTo(1 + BUILDING_STATS.camp.speedBonus, 5)
+    camp.cultures = { foe: 100 }
+    expect(speedAt(2, 4)).toBeCloseTo(1, 5)
+    expect(speedAt(9, 9)).toBeCloseTo(1, 5)
   })
 
   it('runs a seeded match with bots without falling over', () => {

@@ -4,6 +4,7 @@ import {
   captureBonusGold,
   chooseBotBuilding,
   placeBuilding,
+  fortressSlow,
   speedMultiplier,
   type BuildingId,
 } from './buildings'
@@ -30,12 +31,20 @@ import {
   CULTURE_TICK_INTERVAL_MS,
 } from '../config'
 import { applyCultureGrowth, takeOwnership } from './culture'
-import { DIR_DELTA, Dir, resolveTurn, rotate, type Dir as DirValue } from './direction'
+import { DIR_DELTA, Dir, opposite, resolveTurn, rotate, type Dir as DirValue } from './direction'
 import { incomeByPlayer, type EconomyConfig, type IncomeTile } from './economy'
 import type { BotBrain, Cell, GameEvent, GameState, Player } from './types'
 
 export { Dir } from './direction'
 export type { GameEvent, GameState, Player, Cell } from './types'
+
+export interface MatchSeat {
+  id: string
+  name: string
+  color: string
+  bot: boolean
+  money?: number
+}
 
 export interface CreateGameOptions {
   cols?: number
@@ -106,9 +115,10 @@ function makePlayer(
     deaths: 0,
     respawnAt: 0,
     calmUntil: 0,
-    lastDeath: '',
-    brain: emptyBrain(index, rng),
-  }
+  lastDeath: '',
+  departed: false,
+  brain: emptyBrain(index, rng),
+}
 }
 
 export function getCell(state: GameState, x: number, y: number): Cell {
@@ -125,6 +135,11 @@ export function playerById(state: GameState, id: string): Player | undefined {
 
 function pushEvent(state: GameState, event: GameEvent): void {
   state.events.push(event)
+}
+
+/** Humans hear their own toasts. Bots stay quiet, including in a solo match. */
+function hears(player: Player): boolean {
+  return !player.bot
 }
 
 function culturesOf(state: GameState, playerId: string, building: BuildingId): number[] {
@@ -258,15 +273,27 @@ function dropPlayer(state: GameState, player: Player, text: string): void {
       cell.building = null
     }
   }
-  if (player.id === state.humanId) {
+  if (hears(player)) {
     pushEvent(state, { type: 'death', playerId: player.id, text })
   }
+}
+
+/** Remove a disconnected player. Their snake dies and they do not respawn. */
+export function departPlayer(state: GameState, playerId: string): void {
+  const player = playerById(state, playerId)
+  if (!player || player.departed) return
+  player.departed = true
+  if (player.alive) killPlayer(state, player, hears(player) ? 'Left' : `${player.name} left`)
+  player.alive = false
+  player.respawnAt = Number.POSITIVE_INFINITY
+  player.queued = null
+  player.trail = []
 }
 
 function payBounty(state: GameState, killer: Player, victim: Player, announce = true, text?: string): void {
   if (killer.id === victim.id) return
   killer.kills++
-  if (announce && killer.id === state.humanId) {
+  if (announce && hears(killer)) {
     pushEvent(state, {
       type: 'eliminate',
       playerId: killer.id,
@@ -281,7 +308,8 @@ export function isHomeMode(state: GameState, player: Player): boolean {
   if (!inBounds(state, player.x, player.y)) return false
   if (getCell(state, player.x, player.y).owner !== player.id) return false
   if (player.bot) return state.time < player.calmUntil
-  return player.queued === null || state.time < player.calmUntil
+  const reverse = player.queued !== null && player.queued === opposite(player.dir)
+  return player.queued === null || reverse || state.time < player.calmUntil
 }
 
 function killPlayer(
@@ -328,7 +356,7 @@ function closeLoop(state: GameState, player: Player): void {
   }
   if (gained > 0) {
     player.money += captureBonusGold(culturesOf(state, player.id, 'beacon'), gained)
-    if (player.id === state.humanId) {
+    if (hears(player)) {
       pushEvent(state, {
         type: 'capture',
         playerId: player.id,
@@ -343,7 +371,10 @@ function closeLoop(state: GameState, player: Player): void {
 }
 
 function stayHome(state: GameState, player: Player): void {
-  if (player.bot || player.queued !== null || player.trail.length > 0) return
+  if (player.bot || player.trail.length > 0) return
+  // A reverse does not count as steering yet, or the snake leaves home in the
+  // old direction and can run straight into the border.
+  if (player.queued !== null && player.queued !== opposite(player.dir)) return
   if (getCell(state, player.x, player.y).owner !== player.id) return
   const inside = (dir: DirValue) => {
     const nx = player.x + DIR_DELTA[dir].x
@@ -364,7 +395,7 @@ function commitStep(state: GameState, player: Player): void {
   const nextX = player.x + delta.x
   const nextY = player.y + delta.y
   if (!inBounds(state, nextX, nextY)) {
-    const text = player.id === state.humanId ? 'Border' : `${player.name} border`
+    const text = hears(player) ? 'Border' : `${player.name} border`
     killPlayer(state, player, text)
     return
   }
@@ -392,7 +423,7 @@ function commitStep(state: GameState, player: Player): void {
 
   const nextCell = getCell(state, nextX, nextY)
   if (nextCell.trail === player.id) {
-    killPlayer(state, player, player.id === state.humanId ? 'Own trail' : `${player.name} own trail`)
+    killPlayer(state, player, hears(player) ? 'Own trail' : `${player.name} own trail`)
     return
   }
   if (nextCell.trail && !isHomeMode(state, player)) {
@@ -401,7 +432,7 @@ function commitStep(state: GameState, player: Player): void {
       killPlayer(
         state,
         victim,
-        victim.id === state.humanId ? player.name : victim.name,
+        hears(victim) ? player.name : victim.name,
         player,
       )
     }
@@ -443,7 +474,7 @@ function respawn(state: GameState, player: Player): void {
     if (!spot) continue
     placeSquare(state, player, spot.x, spot.y, size)
     player.money = Math.max(player.money, RESPAWN_MONEY_FLOOR)
-    if (player.id === state.humanId) {
+    if (hears(player)) {
       pushEvent(state, { type: 'respawn', playerId: player.id, text: 'Up' })
     }
     return
@@ -452,17 +483,19 @@ function respawn(state: GameState, player: Player): void {
 
 function checkVictory(state: GameState): void {
   if (state.winnerId) return
-  const alive = state.players.filter((player) => player.alive)
+  const active = state.players.filter((player) => !player.departed)
+  const alive = active.filter((player) => player.alive)
   if (alive.length !== 1) return
-  const dead = state.players.filter((player) => !player.alive)
-  if (dead.length === 0) return
+  const dead = active.filter((player) => !player.alive)
+  const someoneLeft = state.players.some((player) => player.departed)
+  if (dead.length === 0 && !someoneLeft) return
   if (dead.some((player) => state.time < player.respawnAt)) return
-  if (spawnAvailable(state)) return
+  if (dead.length > 0 && spawnAvailable(state)) return
   state.winnerId = alive[0].id
   pushEvent(state, {
     type: 'respawn',
     playerId: alive[0].id,
-    text: alive[0].id === state.humanId ? 'Victory' : alive[0].name,
+    text: hears(alive[0]) ? 'Victory' : alive[0].name,
   })
 }
 
@@ -510,7 +543,7 @@ export function tryBuild(
   player.money = result.money
   cell.building = result.building
   refreshIncome(state)
-  if (player.id === state.humanId) {
+  if (hears(player)) {
     pushEvent(state, {
       type: 'build',
       playerId: player.id,
@@ -526,26 +559,41 @@ export function runCultureTick(state: GameState): void {
 }
 
 function speeds(state: GameState): Map<string, number> {
-  const forts = new Map<string, number[]>()
-  const barracks = new Map<string, number[]>()
+  const bases = new Map<string, number[]>()
+  const camps = new Map<string, number[]>()
+  const forts = new Map<string, { x: number; y: number }[]>()
   for (const player of state.players) {
+    bases.set(player.id, [])
+    camps.set(player.id, [])
     forts.set(player.id, [])
-    barracks.set(player.id, [])
   }
-  for (const cell of state.cells) {
-    if (!cell.owner) continue
-    const culture = cell.cultures[cell.owner] ?? 0
-    if (cell.building === 'fortress') forts.get(cell.owner)?.push(culture)
-    if (cell.building === 'barracks') barracks.get(cell.owner)?.push(culture)
+  for (let y = 0; y < state.rows; y++) {
+    for (let x = 0; x < state.cols; x++) {
+      const cell = getCell(state, x, y)
+      if (!cell.owner || !cell.building) continue
+      const culture = cell.cultures[cell.owner] ?? 0
+      if (cell.building === 'base') bases.get(cell.owner)?.push(culture)
+      else if (cell.building === 'camp') camps.get(cell.owner)?.push(culture)
+      else if (cell.building === 'fortress') forts.get(cell.owner)?.push({ x, y })
+    }
   }
+  const radius = BUILDING_STATS.fortress.radius
   const out = new Map<string, number>()
   for (const player of state.players) {
     if (!player.alive) continue
-    const here = inBounds(state, player.x, player.y) ? getCell(state, player.x, player.y) : null
-    out.set(
-      player.id,
-      speedMultiplier(here?.owner === player.id, forts.get(player.id) ?? [], barracks.get(player.id) ?? []),
-    )
+    const px = Math.floor(player.x)
+    const py = Math.floor(player.y)
+    const here = inBounds(state, px, py) ? getCell(state, px, py) : null
+    let speed = speedMultiplier(here?.owner === player.id, bases.get(player.id) ?? [], camps.get(player.id) ?? [])
+    const owner = here?.owner
+    if (owner && owner !== player.id) {
+      let count = 0
+      for (const fort of forts.get(owner) ?? []) {
+        if (Math.max(Math.abs(fort.x - px), Math.abs(fort.y - py)) <= radius) count++
+      }
+      speed *= fortressSlow(count)
+    }
+    out.set(player.id, speed)
   }
   return out
 }
@@ -558,7 +606,7 @@ export function update(state: GameState, dt: number): void {
   const moveSpeed = speeds(state)
   for (const player of state.players) {
     if (!player.alive) {
-      if (state.time >= player.respawnAt) respawn(state, player)
+      if (!player.departed && state.time >= player.respawnAt) respawn(state, player)
       continue
     }
     const speed = moveSpeed.get(player.id) ?? 1
@@ -729,6 +777,85 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     placeSquare(state, bot, left, top, size)
   }
 
+  refreshIncome(state)
+  return state
+}
+
+const FAIR_ANCHORS: readonly (readonly [number, number])[] = [
+  [0.16, 0.2],
+  [0.84, 0.2],
+  [0.16, 0.8],
+  [0.84, 0.8],
+  [0.5, 0.16],
+  [0.5, 0.84],
+  [0.32, 0.5],
+  [0.68, 0.5],
+  [0.32, 0.34],
+  [0.68, 0.66],
+]
+
+/** A match whose seats are the real players (and optional bots), spread fairly. */
+export function createMatch(options: {
+  seats: readonly MatchSeat[]
+  seed?: number
+  cols?: number
+  rows?: number
+  startingSize?: number
+}): GameState {
+  const cols = options.cols ?? GRID_COLS
+  const rows = options.rows ?? GRID_ROWS
+  const rng = mulberry32(options.seed ?? (Date.now() % 1_000_000) + 1)
+  const cells: Cell[] = Array.from({ length: cols * rows }, () => ({
+    owner: null,
+    cultures: {},
+    building: null,
+    trail: null,
+    everOwned: false,
+  }))
+  const players = options.seats.map((seat, index) =>
+    makePlayer(
+      seat.id,
+      seat.name,
+      seat.color,
+      seat.bot,
+      seat.money ?? (seat.bot ? BOT_STARTING_MONEY : HUMAN_STARTING_MONEY),
+      index,
+      rng,
+    ),
+  )
+  const human = players.find((player) => !player.bot) ?? players[0]
+  const state: GameState = {
+    cols,
+    rows,
+    cells,
+    players,
+    humanId: human?.id ?? '',
+    time: 0,
+    cultureAcc: 0,
+    pulse: 0,
+    rng,
+    events: [],
+    incomes: {},
+    winnerId: null,
+  }
+  const size = options.startingSize ?? STARTING_TERRITORY_SIZE
+  for (let i = 0; i < players.length; i++) {
+    const player = players[i]
+    const anchor = FAIR_ANCHORS[i % FAIR_ANCHORS.length]
+    let left = clamp(Math.floor(anchor[0] * cols) - Math.floor(size / 2), 2, Math.max(2, cols - size - 2))
+    let top = clamp(Math.floor(anchor[1] * rows) - Math.floor(size / 2), 2, Math.max(2, rows - size - 2))
+    if (!squareFits(state, left, top, size, 1)) {
+      const spot = findOpenSquare(state, size)
+      if (!spot) {
+        player.alive = false
+        player.respawnAt = 0
+        continue
+      }
+      left = spot.x
+      top = spot.y
+    }
+    placeSquare(state, player, left, top, size)
+  }
   refreshIncome(state)
   return state
 }

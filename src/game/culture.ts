@@ -1,8 +1,4 @@
-import {
-  BUILDING_STATS,
-  CULTURE_INCREMENT_PCT,
-  INITIAL_CONQUEST_CULTURE_PCT,
-} from '../config'
+import { CULTURE_INCREMENT_PCT, INITIAL_CONQUEST_CULTURE_PCT } from '../config'
 
 /** Player id → culture percent on one square. Absent keys mean 0%. */
 export type CultureMap = Record<string, number>
@@ -15,9 +11,6 @@ export interface CultureCell {
 
 export interface GrowthRules {
   increment: number
-  academySpread: number
-  academyConvert: number
-  academyRadius: number
 }
 
 const FULL = 10_000
@@ -140,77 +133,19 @@ export function takeOwnership(
 }
 
 export function defaultGrowthRules(): GrowthRules {
-  return {
-    increment: CULTURE_INCREMENT_PCT,
-    academySpread: BUILDING_STATS.academy.spread,
-    academyConvert: BUILDING_STATS.academy.convert,
-    academyRadius: BUILDING_STATS.academy.radius,
-  }
+  return { increment: CULTURE_INCREMENT_PCT }
 }
 
-/**
- * One culture tick. Base growth uses pre-tick culture. An academy always
- * spreads and converts at full strength, even when its owner has 0% there.
- */
+/** One culture tick. Owned squares gain `increment` for whoever held them at the start. */
 export function applyCultureGrowth(
   cells: CultureCell[],
-  cols: number,
+  _cols: number,
   rules: GrowthRules = defaultGrowthRules(),
 ): void {
-  const rows = Math.floor(cells.length / cols)
-  const snapshot = cells.map((cell) => ({
-    owner: cell.owner,
-    pct: cell.owner ? (cell.cultures[cell.owner] ?? 0) : 0,
-    building: cell.building,
-  }))
-  const gain = new Float64Array(cells.length)
-  const convert = new Float64Array(cells.length)
-
-  const within = (index: number, radius: number, visit: (next: number) => void) => {
-    const x = index % cols
-    const y = Math.floor(index / cols)
-    for (let dy = -radius; dy <= radius; dy++) {
-      for (let dx = -radius; dx <= radius; dx++) {
-        if (dx === 0 && dy === 0) continue
-        if (Math.max(Math.abs(dx), Math.abs(dy)) > radius) continue
-        const nx = x + dx
-        const ny = y + dy
-        if (nx < 0 || ny < 0 || nx >= cols || ny >= rows) continue
-        visit(ny * cols + nx)
-      }
-    }
-  }
-
-  for (let i = 0; i < snapshot.length; i++) {
-    const cell = snapshot[i]
-    if (!cell.owner) continue
-    gain[i] += rules.increment
-
-    if (cell.building === 'academy') {
-      const spread = rules.academySpread
-      const amount = rules.academyConvert
-      if (spread > 0) {
-        within(i, rules.academyRadius, (next) => {
-          if (snapshot[next].owner === cell.owner) gain[next] += spread
-        })
-      }
-      if (amount > 0) {
-        convert[i] += amount
-        within(i, rules.academyRadius, (next) => {
-          if (snapshot[next].owner === cell.owner) convert[next] += amount
-        })
-      }
-    }
-  }
-
+  const owners = cells.map((cell) => cell.owner)
   for (let i = 0; i < cells.length; i++) {
-    const owner = snapshot[i].owner
-    if (!owner || gain[i] <= 0) continue
-    cells[i].cultures = addCulture(cells[i].cultures, owner, gain[i])
-  }
-  for (let i = 0; i < cells.length; i++) {
-    const owner = snapshot[i].owner
-    if (!owner || convert[i] <= 0) continue
-    cells[i].cultures = convertCulture(cells[i].cultures, owner, convert[i])
+    const owner = owners[i]
+    if (!owner) continue
+    cells[i].cultures = addCulture(cells[i].cultures, owner, rules.increment)
   }
 }

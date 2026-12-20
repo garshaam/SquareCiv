@@ -5,6 +5,7 @@ import {
   buildingForHotkey,
   captureBonusGold,
   formatSpeedPercent,
+  fortressSlow,
   placeBuilding,
   previewEffect,
   speedMultiplier,
@@ -17,9 +18,9 @@ describe('building catalog', () => {
     expect(BUILDINGS.map((b) => b.id)).toEqual([
       'mint',
       'trading-post',
-      'academy',
       'fortress',
-      'barracks',
+      'base',
+      'camp',
       'beacon',
     ])
     const codes = new Set(BUILDINGS.map((b) => b.hotkey))
@@ -28,22 +29,24 @@ describe('building catalog', () => {
     }
     expect(buildingForHotkey('KeyR')).toBe('mint')
     expect(buildingForHotkey('KeyT')).toBe('trading-post')
-    expect(buildingForHotkey('KeyY')).toBe('academy')
-    expect(buildingForHotkey('KeyF')).toBe('fortress')
-    expect(buildingForHotkey('KeyG')).toBe('barracks')
+    expect(buildingForHotkey('KeyY')).toBe('fortress')
+    expect(buildingForHotkey('KeyF')).toBe('base')
+    expect(buildingForHotkey('KeyG')).toBe('camp')
     expect(buildingForHotkey('KeyH')).toBe('beacon')
     expect(buildingForHotkey('KeyW')).toBeNull()
     expect(buildingForHotkey('KeyV')).toBeNull()
   })
 
-  it('charges 10× the previous prices, with a premium on the wider auras', () => {
+  it('keeps the priced roster, with the fortress as the expensive buy', () => {
     expect(BUILDING_STATS.mint.cost).toBe(550)
     expect(BUILDING_STATS.tradingPost.cost).toBe(825)
-    expect(BUILDING_STATS.fortress.cost).toBe(700)
+    expect(BUILDING_STATS.base.cost).toBe(700)
+    expect(BUILDING_STATS.camp.cost).toBe(800)
     expect(BUILDING_STATS.beacon.cost).toBe(400)
-    expect(BUILDING_STATS.academy.cost).toBe(2400)
-    expect(BUILDING_STATS.academy.radius).toBe(2)
-    expect(BUILDING_STATS.barracks.cost).toBe(800)
+    expect(BUILDING_STATS.fortress.cost).toBe(2000)
+    expect(BUILDING_STATS.fortress.radius).toBe(3)
+    expect(BUILDING_STATS.fortress.speedFactor).toBe(0.4)
+    expect(BUILDING_STATS.fortress.minSpeed).toBe(0.1)
   })
 })
 
@@ -75,8 +78,8 @@ describe('placeBuilding', () => {
     const result = placeBuilding({
       tileOwner: 'A',
       playerId: 'A',
-      money: BUILDING_STATS.academy.cost - 1,
-      buildingId: 'academy',
+      money: BUILDING_STATS.fortress.cost - 1,
+      buildingId: 'fortress',
       currentBuilding: null,
     })
     expect(result).toEqual({ ok: false, reason: 'cant-afford' })
@@ -113,26 +116,64 @@ describe('culture-scaled effects', () => {
   it('scales each building magnitude from 0% to 100% culture', () => {
     expect(previewEffect('mint', 100).scaledNumber).toBeCloseTo(BUILDING_STATS.mint.perSecond, 5)
     expect(previewEffect('mint', 20).scaledNumber).toBeCloseTo(BUILDING_STATS.mint.perSecond * 0.2, 5)
+    expect(previewEffect('mint', 0).atZero).toBe('0 gold per second')
+    expect(previewEffect('mint', 0).atFull).toBe('20 gold per second')
     expect(previewEffect('trading-post', 50).scaledNumber).toBeCloseTo(BUILDING_STATS.tradingPost.rates[3] * 0.5, 5)
-    expect(previewEffect('fortress', 0).scaledNumber).toBe(0)
+    expect(previewEffect('base', 0).scaledNumber).toBe(0)
+    expect(previewEffect('base', 100).atFull).toBe('40% faster on your land')
+    expect(previewEffect('camp', 0).scaledNumber).toBeCloseTo(BUILDING_STATS.camp.speedBonus, 5)
+    expect(previewEffect('camp', 100).scaledNumber).toBe(0)
+    expect(previewEffect('camp', 0).atZero).toBe('45% faster off your land')
+    expect(previewEffect('camp', 100).atFull).toBe('0% faster off your land')
     expect(previewEffect('beacon', 40).scaledNumber).toBeCloseTo(BUILDING_STATS.beacon.goldPerTile * 0.4, 5)
-    expect(previewEffect('academy', 100).scaledNumber).toBeCloseTo(BUILDING_STATS.academy.spread, 5)
 
-    const low = previewEffect('academy', 0)
-    const high = previewEffect('academy', 100)
+    const low = previewEffect('fortress', 0)
+    const high = previewEffect('fortress', 100)
     expect(low.scaledNumber).toBe(high.scaledNumber)
-    expect(low.scaledLabel).toBe(high.baseLabel)
-    expect(high.baseLabel).toContain('r2')
-    expect(low.scaledLabel.length).toBeLessThan(40)
+    expect(low.atZero).toBe(high.atFull)
+    expect(low.atZero).toContain('40%')
+    expect(low.atZero).toContain('10%')
+    for (const building of BUILDINGS) {
+      const preview = previewEffect(building.id, 20)
+      expect(preview.atZero.length).toBeGreaterThan(0)
+      expect(preview.atFull.length).toBeGreaterThan(0)
+    }
   })
 
-  it('applies fortress speed on own land and barracks speed off it, then caps', () => {
-    expect(speedMultiplier(true, [100], [100])).toBeCloseTo(1 + BUILDING_STATS.fortress.speedBonus, 5)
-    expect(speedMultiplier(false, [100], [100])).toBeCloseTo(1 + BUILDING_STATS.barracks.speedBonus, 5)
+  it('describes each building in short plain sentences', () => {
+    for (const building of BUILDINGS) {
+      const sentences = building.blurb.split(/(?<=\.)\s+/).filter(Boolean)
+      expect(sentences.length).toBeGreaterThanOrEqual(1)
+      expect(sentences.length).toBeLessThanOrEqual(2)
+      expect(building.blurb.endsWith('.')).toBe(true)
+      expect(building.blurb.length).toBeGreaterThan(40)
+      expect(building.blurb).not.toMatch(/3n|\+\d|\/s/)
+    }
+    expect(BUILDINGS.find((building) => building.id === 'trading-post')?.blurb).toBe(
+      'Earns gold for each neutral tile next to it. Best on the frontier.',
+    )
+    expect(previewEffect('trading-post', 100).atFull).not.toMatch(/3n/)
+    expect(previewEffect('mint', 100).atFull.toLowerCase()).toContain('gold per second')
+  })
+
+  it('applies base speed on own land and a stronger camp at low culture, then caps', () => {
+    expect(speedMultiplier(true, [100], [0])).toBeCloseTo(1 + BUILDING_STATS.base.speedBonus, 5)
+    expect(speedMultiplier(true, [0], [0])).toBe(1)
+    expect(speedMultiplier(false, [100], [0])).toBeCloseTo(1 + BUILDING_STATS.camp.speedBonus, 5)
+    expect(speedMultiplier(false, [0], [100])).toBe(1)
+    expect(speedMultiplier(false, [], [20])).toBeGreaterThan(speedMultiplier(false, [], [80]))
     const capped = speedMultiplier(true, [100, 100, 100], [])
     expect(capped).toBeCloseTo(1 + BUILDING_STATS.maxSpeedBonus, 5)
     expect(formatSpeedPercent(1)).toBe('100% speed')
     expect(formatSpeedPercent(capped)).toBe('150% speed (capped)')
+  })
+
+  it('multiplies enemy speed by 0.4 per fortress and floors at 10%', () => {
+    expect(fortressSlow(0)).toBe(1)
+    expect(fortressSlow(1)).toBeCloseTo(0.4, 5)
+    expect(fortressSlow(2)).toBeCloseTo(0.16, 5)
+    expect(fortressSlow(3)).toBeCloseTo(0.1, 5)
+    expect(fortressSlow(6)).toBeCloseTo(0.1, 5)
   })
 
   it('keeps mint and beacon payback, and steps trading post by open neighbors', () => {

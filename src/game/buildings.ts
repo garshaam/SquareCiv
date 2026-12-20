@@ -1,6 +1,6 @@
 import { BUILDING_STATS } from '../config'
 
-export type BuildingId = 'mint' | 'trading-post' | 'academy' | 'fortress' | 'barracks' | 'beacon'
+export type BuildingId = 'mint' | 'trading-post' | 'fortress' | 'base' | 'camp' | 'beacon'
 
 export interface BuildingDef {
   id: BuildingId
@@ -12,12 +12,48 @@ export interface BuildingDef {
 
 /** 3×2: R T Y / F G H. None of these are movement keys. */
 export const BUILDINGS: readonly BuildingDef[] = [
-  { id: 'mint', name: 'Mint', hotkey: 'KeyR', keyLabel: 'R', blurb: '+gold/s' },
-  { id: 'trading-post', name: 'Trading Post', hotkey: 'KeyT', keyLabel: 'T', blurb: '+gold/s × neutral' },
-  { id: 'academy', name: 'Academy', hotkey: 'KeyY', keyLabel: 'Y', blurb: 'culture r2' },
-  { id: 'fortress', name: 'Fortress', hotkey: 'KeyF', keyLabel: 'F', blurb: '+speed on own land' },
-  { id: 'barracks', name: 'Barracks', hotkey: 'KeyG', keyLabel: 'G', blurb: '+speed off own land' },
-  { id: 'beacon', name: 'Beacon', hotkey: 'KeyH', keyLabel: 'H', blurb: '+gold/tile captured' },
+  {
+    id: 'mint',
+    name: 'Mint',
+    hotkey: 'KeyR',
+    keyLabel: 'R',
+    blurb: 'Earns gold on this tile. The higher its culture, the more it pays.',
+  },
+  {
+    id: 'trading-post',
+    name: 'Trading Post',
+    hotkey: 'KeyT',
+    keyLabel: 'T',
+    blurb: 'Earns gold for each neutral tile next to it. Best on the frontier.',
+  },
+  {
+    id: 'fortress',
+    name: 'Fortress',
+    hotkey: 'KeyY',
+    keyLabel: 'Y',
+    blurb: 'Slows enemies on your land within 3 tiles. Each one multiplies their speed, down to a minimum.',
+  },
+  {
+    id: 'base',
+    name: 'Base',
+    hotkey: 'KeyF',
+    keyLabel: 'F',
+    blurb: 'Speeds you up on your own land. Stronger when its culture is high.',
+  },
+  {
+    id: 'camp',
+    name: 'Camp',
+    hotkey: 'KeyG',
+    keyLabel: 'G',
+    blurb: 'Speeds you up off your land. Stronger when this tile has less of your culture.',
+  },
+  {
+    id: 'beacon',
+    name: 'Beacon',
+    hotkey: 'KeyH',
+    keyLabel: 'H',
+    blurb: 'Pays extra gold for each tile you capture. Stronger when its culture is high.',
+  },
 ]
 
 const BY_HOTKEY = new Map(BUILDINGS.map((building) => [building.hotkey, building.id]))
@@ -35,9 +71,9 @@ export function buildingDef(id: BuildingId): BuildingDef {
 const STAT_KEY = {
   mint: 'mint',
   'trading-post': 'tradingPost',
-  academy: 'academy',
   fortress: 'fortress',
-  barracks: 'barracks',
+  base: 'base',
+  camp: 'camp',
   beacon: 'beacon',
 } as const
 
@@ -73,8 +109,12 @@ export function placeBuilding(args: {
 
 export interface EffectPreview {
   scaledNumber: number
-  baseLabel: string
-  scaledLabel: string
+  /** Effect at 0% culture on the building's tile. */
+  atZero: string
+  /** Effect at 100% culture on the building's tile. */
+  atFull: string
+  /** Effect at the culture passed to previewEffect. */
+  atCulture: string
 }
 
 function num(value: number, digits = 2): string {
@@ -82,64 +122,102 @@ function num(value: number, digits = 2): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(digits).replace(/0+$/, '').replace(/\.$/, '')
 }
 
-/** Primary magnitude at this culture. 100% culture returns the configured base. */
+function rising(culturePct: number): number {
+  return culturePct / 100
+}
+
+/** Camp strength. 0% culture is the full bonus. 100% culture is nothing. */
+function falling(culturePct: number): number {
+  return Math.max(0, (100 - culturePct) / 100)
+}
+
+/** Primary magnitude at this culture. */
 export function previewEffect(id: BuildingId, culturePct: number): EffectPreview {
-  const scale = culturePct / 100
+  const scale = rising(culturePct)
   switch (id) {
     case 'mint': {
-      const scaledNumber = BUILDING_STATS.mint.perSecond * scale
-      return { scaledNumber, baseLabel: `+${num(BUILDING_STATS.mint.perSecond)}/s`, scaledLabel: `+${num(scaledNumber)}/s` }
+      const full = BUILDING_STATS.mint.perSecond
+      const scaledNumber = full * scale
+      return {
+        scaledNumber,
+        atZero: `${num(0)} gold per second`,
+        atFull: `${num(full)} gold per second`,
+        atCulture: `${num(scaledNumber)} gold per second`,
+      }
     }
     case 'trading-post': {
       const full = BUILDING_STATS.tradingPost.rates[3] ?? 0
       const scaledNumber = full * scale
       return {
         scaledNumber,
-        baseLabel: `3n +${num(full, 0)}/s`,
-        scaledLabel: `3n +${num(scaledNumber)}/s`,
+        atZero: `${num(0, 0)} gold per second with 3 neutral neighbors`,
+        atFull: `${num(full, 0)} gold per second with 3 neutral neighbors`,
+        atCulture: `${num(scaledNumber)} gold per second with 3 neutral neighbors`,
       }
-    }
-    case 'academy': {
-      const label = `+${num(BUILDING_STATS.academy.spread, 0)}% · convert ${num(BUILDING_STATS.academy.convert, 0)} · r${BUILDING_STATS.academy.radius}`
-      return { scaledNumber: BUILDING_STATS.academy.spread, baseLabel: label, scaledLabel: label }
     }
     case 'fortress': {
-      const scaledNumber = BUILDING_STATS.fortress.speedBonus * scale
+      const label = `Enemies on your land within ${BUILDING_STATS.fortress.radius} tiles move at ${num(BUILDING_STATS.fortress.speedFactor * 100, 0)}% speed for each fortress, down to ${num(BUILDING_STATS.fortress.minSpeed * 100, 0)}%`
       return {
-        scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.fortress.speedBonus * 100, 0)}% own land`,
-        scaledLabel: `+${num(scaledNumber * 100, 0)}% own land`,
+        scaledNumber: BUILDING_STATS.fortress.speedFactor,
+        atZero: label,
+        atFull: label,
+        atCulture: label,
       }
     }
-    case 'barracks': {
-      const scaledNumber = BUILDING_STATS.barracks.speedBonus * scale
+    case 'base': {
+      const full = BUILDING_STATS.base.speedBonus * 100
+      const scaledNumber = BUILDING_STATS.base.speedBonus * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.barracks.speedBonus * 100, 0)}% off land`,
-        scaledLabel: `+${num(scaledNumber * 100, 0)}% off land`,
+        atZero: `${num(0, 0)}% faster on your land`,
+        atFull: `${num(full, 0)}% faster on your land`,
+        atCulture: `${num(scaledNumber * 100, 0)}% faster on your land`,
+      }
+    }
+    case 'camp': {
+      const full = BUILDING_STATS.camp.speedBonus * 100
+      const scaledNumber = BUILDING_STATS.camp.speedBonus * falling(culturePct)
+      return {
+        scaledNumber,
+        atZero: `${num(full, 0)}% faster off your land`,
+        atFull: `${num(0, 0)}% faster off your land`,
+        atCulture: `${num(scaledNumber * 100, 0)}% faster off your land`,
       }
     }
     case 'beacon': {
-      const scaledNumber = BUILDING_STATS.beacon.goldPerTile * scale
+      const full = BUILDING_STATS.beacon.goldPerTile
+      const scaledNumber = full * scale
       return {
         scaledNumber,
-        baseLabel: `+${num(BUILDING_STATS.beacon.goldPerTile)}/tile`,
-        scaledLabel: `+${num(scaledNumber)}/tile`,
+        atZero: `${num(0)} gold per captured tile`,
+        atFull: `${num(full)} gold per captured tile`,
+        atCulture: `${num(scaledNumber)} gold per captured tile`,
       }
     }
   }
 }
 
+/** Speed from your bases on your land, or your camps off it. Camps fade as culture rises. */
 export function speedMultiplier(
-  onTerritory: boolean,
-  fortressCultures: readonly number[],
-  barracksCultures: readonly number[] = [],
+  onOwnLand: boolean,
+  baseCultures: readonly number[],
+  campCultures: readonly number[] = [],
 ): number {
-  const cultures = onTerritory ? fortressCultures : barracksCultures
-  const rate = onTerritory ? BUILDING_STATS.fortress.speedBonus : BUILDING_STATS.barracks.speedBonus
+  const cultures = onOwnLand ? baseCultures : campCultures
+  const rate = onOwnLand ? BUILDING_STATS.base.speedBonus : BUILDING_STATS.camp.speedBonus
   let bonus = 0
-  for (const culture of cultures) bonus += rate * (culture / 100)
+  for (const culture of cultures) bonus += rate * (onOwnLand ? rising(culture) : falling(culture))
   return 1 + Math.min(BUILDING_STATS.maxSpeedBonus, Math.max(0, bonus))
+}
+
+/**
+ * Enemy speed while they stand on your land, from how many of your fortresses
+ * reach that tile. Zero fortresses leaves speed unchanged.
+ */
+export function fortressSlow(count: number): number {
+  if (count <= 0) return 1
+  const slowed = BUILDING_STATS.fortress.speedFactor ** count
+  return Math.max(BUILDING_STATS.fortress.minSpeed, slowed)
 }
 
 export function formatSpeedPercent(multiplier: number): string {
@@ -159,8 +237,8 @@ export function chooseBotBuilding(money: number, avgCulture: number, rng: () => 
   if (affordable.length === 0) return null
   const prefer: BuildingId[] =
     avgCulture < 38
-      ? ['academy', 'mint', 'trading-post']
-      : ['mint', 'trading-post', 'fortress', 'barracks', 'beacon', 'academy']
+      ? ['camp', 'trading-post', 'mint']
+      : ['mint', 'trading-post', 'base', 'beacon', 'fortress']
   const weighted = affordable.filter((building) => prefer.includes(building.id))
   const pool = weighted.length > 0 ? weighted : affordable
   return pool[Math.floor(rng() * pool.length)].id

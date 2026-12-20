@@ -5,6 +5,13 @@ export default defineConfig({
     host: true,
     port: 5188,
     strictPort: true,
+    proxy: {
+      '/ws': {
+        target: 'http://127.0.0.1:9001',
+        ws: true,
+        changeOrigin: true,
+      },
+    },
   },
   preview: {
     host: true,

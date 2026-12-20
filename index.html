@@ -13,7 +13,40 @@
     />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
-  <body>
+  <body class="in-gate">
+    <div id="gate">
+      <form class="gate-card" id="gate-form">
+        <p class="eyebrow">Square Civ</p>
+        <h1>Claim a frontier</h1>
+        <label class="field">
+          Name
+          <input id="player-name" name="name" maxlength="16" autocomplete="nickname" />
+        </label>
+        <button id="create-lobby" class="primary" type="submit">Create lobby</button>
+        <div class="join-row">
+          <input id="join-code" name="code" inputmode="numeric" maxlength="3" placeholder="482" autocomplete="off" aria-label="Lobby code" />
+          <button id="join-lobby" class="primary" type="button">Join</button>
+        </div>
+        <button id="solo" class="ghost" type="button">Play vs bots</button>
+        <p id="gate-error" class="form-error" role="status"></p>
+      </form>
+    </div>
+    <div id="lobby-screen">
+      <section class="gate-card lobby-card">
+        <p class="eyebrow">Lobby</p>
+        <p id="lobby-code" aria-live="polite">000</p>
+        <p class="sub">Share this code. Up to 10 players.</p>
+        <ol id="lobby-players"></ol>
+        <label class="check">
+          <input id="fill-bots" type="checkbox" />
+          Fill empty slots with bots
+        </label>
+        <button id="start-match" class="primary" type="button">Start match</button>
+        <p id="lobby-wait" class="sub">Waiting for the host to start.</p>
+        <button id="lobby-leave" class="ghost" type="button">Leave</button>
+        <p id="lobby-error" class="form-error" role="status"></p>
+      </section>
+    </div>
     <canvas id="view"></canvas>
     <div id="vignette"></div>
     <header class="panel" id="stats">
@@ -23,6 +56,7 @@
       <p id="hold" class="sub">0 · 0% · 100% speed</p>
       <p id="clock" class="sub">+10% 1:00</p>
       <p id="heading" class="sub"></p>
+      <p id="room" class="sub"></p>
     </header>
     <section class="panel" id="board">
       <p class="eyebrow">Board</p>
@@ -59,7 +93,12 @@
         <p class="eyebrow">Square Civ</p>
         <h2 id="outcome-title">Victory</h2>
         <p id="outcome-body"></p>
-        <button id="restart" type="button">Again</button>
+        <div class="outcome-actions">
+          <button id="restart" type="button">Again</button>
+          <button id="rematch" type="button" hidden>Rematch</button>
+          <button id="to-lobby" type="button" hidden>Back to lobby</button>
+          <button id="leave-match" type="button" hidden>Leave</button>
+        </div>
       </div>
     </div>
     <button id="mute" type="button" aria-pressed="false">Sound on</button>

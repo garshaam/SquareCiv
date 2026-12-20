@@ -67,32 +67,39 @@ export const BOT_ROSTER = [
 ] as const
 
 /**
- * Building magnitudes are the effect at 100% culture on the building's tile.
- * At 20% culture a building produces a fifth of that.
- * Costs stay at the 10× scale. Gold rates are set so a mint or a
- * 3-neighbor trading post pays back in the same few minutes as a beacon
- * at the capture rate measured from bot matches (~3.5 tiles/s at ~25% culture).
+ * Building magnitudes.
+ * Mint, trading post, base, and beacon grow with the owner's culture on
+ * that tile: effect = base * (culture% / 100). A camp does the opposite,
+ * so a low-culture tile is the strong one: effect = base * (1 - culture% / 100).
+ * A fortress ignores culture. Each one in range multiplies enemy speed by
+ * speedFactor while they stand on your land. That product never goes below
+ * minSpeed.
+ * Costs stay at the 10× scale, except the fortress, which is the expensive
+ * purchase. Gold rates are set so a mint or a 3-neighbor trading post pays
+ * back in the same few minutes as a beacon at the capture rate measured
+ * from bot matches (~3.5 tiles/s at ~25% culture).
  *
  * mint.perSecond              Gold per second on this tile at 100% culture.
  * tradingPost.rates           Gold per second at 100% culture for 0–4 adjacent
  *                             neutral tiles. Not linear: 3 neighbors pays
  *                             back twice as fast as a mint, 2 about 50% faster,
  *                             1 slower than a mint, 0 nothing.
- * academy.spread              Culture points added per minute on each owned tile in radius.
- *                             Always the full amount. Does not scale with culture.
- * academy.convert             Foreign culture converted per minute on those tiles and this one.
- *                             Always the full amount. Does not scale with culture.
- * fortress.speedBonus         Speed added while on your own land.
- * barracks.speedBonus         Speed added on neutral and enemy land.
+ * base.speedBonus             Speed added on your own land at 100% culture.
+ * camp.speedBonus             Speed added off your land at 0% culture.
+ * fortress.speedFactor        Multiply enemy speed by this for each fortress
+ *                             in range. Two fortresses are 0.4² = 16%.
+ * fortress.minSpeed           Floor on that product. Three fortresses would be
+ *                             6.4%, so they stop at 10%.
+ * fortress.radius             Chebyshev radius, including the fortress tile.
  * beacon.goldPerTile          Gold per captured tile at 100% culture.
- * maxSpeedBonus               Cap on stacked speed from either speed building.
+ * maxSpeedBonus               Cap on stacked speed from bases or from camps.
  */
 export const BUILDING_STATS = {
   mint: { cost: 550, perSecond: 20 },
   tradingPost: { cost: 825, rates: [0, 22, 45, 60, 75] },
-  academy: { cost: 2_400, spread: 8, convert: 10, radius: 2 },
-  fortress: { cost: 700, speedBonus: 0.4 },
-  barracks: { cost: 800, speedBonus: 0.45 },
+  base: { cost: 700, speedBonus: 0.4 },
+  camp: { cost: 800, speedBonus: 0.45 },
+  fortress: { cost: 2_000, radius: 3, speedFactor: 0.4, minSpeed: 0.1 },
   beacon: { cost: 400, goldPerTile: 2 },
   maxSpeedBonus: 0.5,
 } as const
