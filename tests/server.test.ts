@@ -183,4 +183,40 @@ describe('host process', () => {
     expect(result.signal).toBeNull()
     expect(result.code).toBe(0)
   })
+
+  it('stops when SIGTERM is sent to the node --run start parent', async () => {
+    const port = await freePort()
+    const child = spawn(process.execPath, ['--run', 'server'], {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        HOST: '127.0.0.1',
+        PORT: String(port),
+        NODE_ENV: 'production',
+        DATA_DIR: '/tmp/square-civ-test-data',
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    children.push(child)
+
+    const health = await waitForHealth(port)
+    expect(health.status).toBe(200)
+
+    child.kill('SIGTERM')
+    const stopped = await Promise.race([
+      (async () => {
+        const start = Date.now()
+        while (Date.now() - start < 10_000) {
+          try {
+            await fetch(`http://127.0.0.1:${port}/health`, { redirect: 'manual' })
+          } catch {
+            return true
+          }
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        return false
+      })(),
+    ])
+    expect(stopped).toBe(true)
+  }, 15_000)
 })
