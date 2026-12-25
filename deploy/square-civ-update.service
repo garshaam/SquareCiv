@@ -1,8 +1,0 @@
-[Unit]
-Description=Update Square Civ when origin/main has new commits
-
-[Service]
-Type=oneshot
-User=ubuntu
-WorkingDirectory=/opt/square-civ
-ExecStart=/opt/square-civ/deploy/update.sh

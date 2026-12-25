@@ -4,7 +4,10 @@
   "version": "1.0.0",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=24"
+  },
+  "allowScripts": {
+    "esbuild": true
   },
   "scripts": {
     "dev": "vite",
