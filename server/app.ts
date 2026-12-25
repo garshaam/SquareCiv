@@ -240,6 +240,7 @@ export function createGameServer(options: { clientDir?: string; tickMs?: number 
         for (const socket of wss.clients) socket.terminate()
         wss.close()
         httpServer.close(() => resolve())
+        httpServer.closeAllConnections()
       }),
   }
 }
