@@ -28,8 +28,8 @@ export const GRID_ROWS = 60
 export const MOVE_CELLS_PER_SECOND = 6
 
 /**
- * After spawning, movement is slower and — until you press a direction —
- * the human turns to stay inside their new home instead of driving straight out.
+ * After spawning, movement is briefly slower so a new snake is easier to steer.
+ * The snake still starts moving at once in a cardinal direction.
  */
 export const SPAWN_CALM_MS = 2_200
 export const SPAWN_CALM_SPEED = 0.4

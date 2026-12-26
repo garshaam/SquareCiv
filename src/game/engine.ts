@@ -31,7 +31,7 @@ import {
   CULTURE_TICK_INTERVAL_MS,
 } from '../config'
 import { applyCultureGrowth, takeOwnership } from './culture'
-import { DIR_DELTA, Dir, opposite, resolveTurn, rotate, type Dir as DirValue } from './direction'
+import { DIR_DELTA, Dir, resolveTurn, type Dir as DirValue } from './direction'
 import { incomeByPlayer, type EconomyConfig, type IncomeTile } from './economy'
 import type { BotBrain, Cell, GameEvent, GameState, Player } from './types'
 
@@ -199,11 +199,17 @@ function paintList(state: GameState, player: Player, cells: readonly { x: number
   for (const point of cells) paintCell(state, point.x, point.y, player.id)
 }
 
-function facingCenter(state: GameState, x: number, y: number): DirValue {
-  const dx = state.cols / 2 - x
-  const dy = state.rows / 2 - y
-  if (Math.abs(dx) >= Math.abs(dy)) return dx >= 0 ? Dir.Right : Dir.Left
-  return dy >= 0 ? Dir.Down : Dir.Up
+const CARDINALS: readonly DirValue[] = [Dir.Up, Dir.Right, Dir.Down, Dir.Left]
+
+/** A first step that stays on the map. Prefers any in-bounds cardinal. */
+function startDirection(state: GameState, x: number, y: number): DirValue {
+  const open = CARDINALS.filter((dir) => {
+    const nextX = x + DIR_DELTA[dir].x
+    const nextY = y + DIR_DELTA[dir].y
+    return inBounds(state, nextX, nextY)
+  })
+  if (open.length === 0) return Dir.Right
+  return open[Math.floor(state.rng() * open.length)]
 }
 
 function squareFits(state: GameState, left: number, top: number, size: number, margin: number): boolean {
@@ -246,7 +252,7 @@ function placeSquare(state: GameState, player: Player, left: number, top: number
   }
   player.x = left + Math.floor((size - 1) / 2)
   player.y = top + Math.floor((size - 1) / 2)
-  player.dir = facingCenter(state, player.x, player.y)
+  player.dir = startDirection(state, player.x, player.y)
   player.calmUntil = state.time + SPAWN_CALM_MS
   player.queued = null
   player.progress = 0
@@ -300,16 +306,6 @@ function payBounty(state: GameState, killer: Player, victim: Player, announce = 
       text: text ?? `Cut ${victim.name}`,
     })
   }
-}
-
-/** Sheltered at spawn: no trail yet, still on the fresh home, and not committed to a raid. */
-export function isHomeMode(state: GameState, player: Player): boolean {
-  if (!player.alive || player.trail.length > 0) return false
-  if (!inBounds(state, player.x, player.y)) return false
-  if (getCell(state, player.x, player.y).owner !== player.id) return false
-  if (player.bot) return state.time < player.calmUntil
-  const reverse = player.queued !== null && player.queued === opposite(player.dir)
-  return player.queued === null || reverse || state.time < player.calmUntil
 }
 
 function killPlayer(
@@ -370,27 +366,34 @@ function closeLoop(state: GameState, player: Player): void {
   }
 }
 
-function stayHome(state: GameState, player: Player): void {
-  if (player.bot || player.trail.length > 0) return
-  // A reverse does not count as steering yet, or the snake leaves home in the
-  // old direction and can run straight into the border.
-  if (player.queued !== null && player.queued !== opposite(player.dir)) return
-  if (getCell(state, player.x, player.y).owner !== player.id) return
-  const inside = (dir: DirValue) => {
-    const nx = player.x + DIR_DELTA[dir].x
-    const ny = player.y + DIR_DELTA[dir].y
-    return inBounds(state, nx, ny) && getCell(state, nx, ny).owner === player.id
+function ownsCell(state: GameState, player: Player, x: number, y: number): boolean {
+  return inBounds(state, x, y) && getCell(state, x, y).owner === player.id
+}
+
+/**
+ * Head-on: both snakes die unless the crash cell belongs to one of them.
+ * The territory owner survives and the other player dies. Neutral and
+ * third-party tiles keep the mutual elimination.
+ */
+function resolveHeadOn(state: GameState, mover: Player, occupant: Player, destX: number, destY: number): boolean {
+  if (ownsCell(state, mover, destX, destY)) {
+    killPlayer(state, occupant, 'Head-on', mover, `Head-on ${occupant.name}`)
+    return mover.alive
   }
-  if (inside(player.dir)) return
-  const right = rotate(player.dir, 1)
-  const left = rotate(player.dir, -1)
-  if (inside(right)) player.dir = right
-  else if (inside(left)) player.dir = left
+  if (ownsCell(state, occupant, destX, destY)) {
+    killPlayer(state, mover, 'Head-on', occupant, `Head-on ${mover.name}`)
+    return false
+  }
+
+  dropPlayer(state, mover, 'Head-on')
+  dropPlayer(state, occupant, 'Head-on')
+  payBounty(state, mover, occupant, false)
+  payBounty(state, occupant, mover, false)
+  return false
 }
 
 function commitStep(state: GameState, player: Player): void {
   if (!player.alive) return
-  stayHome(state, player)
   const delta = DIR_DELTA[player.dir]
   const nextX = player.x + delta.x
   const nextY = player.y + delta.y
@@ -403,32 +406,16 @@ function commitStep(state: GameState, player: Player): void {
   const other = state.players.find(
     (candidate) => candidate.alive && candidate.id !== player.id && candidate.x === nextX && candidate.y === nextY,
   )
-  if (other) {
-    const attackerHome = isHomeMode(state, player)
-    const defenderHome = isHomeMode(state, other)
-    if (attackerHome && defenderHome) return
-    if (defenderHome && !attackerHome) {
-      killPlayer(state, other, 'Home', player, `Home ${other.name}`)
-    } else if (attackerHome && !defenderHome) {
-      killPlayer(state, player, 'Home', other)
-      return
-    } else {
-      dropPlayer(state, player, 'Head-on')
-      dropPlayer(state, other, 'Head-on')
-      payBounty(state, player, other, false)
-      payBounty(state, other, player, false)
-      return
-    }
-  }
+  if (other && !resolveHeadOn(state, player, other, nextX, nextY)) return
 
   const nextCell = getCell(state, nextX, nextY)
   if (nextCell.trail === player.id) {
     killPlayer(state, player, hears(player) ? 'Own trail' : `${player.name} own trail`)
     return
   }
-  if (nextCell.trail && !isHomeMode(state, player)) {
+  if (nextCell.trail) {
     const victim = playerById(state, nextCell.trail)
-    if (victim && !isHomeMode(state, victim)) {
+    if (victim) {
       killPlayer(
         state,
         victim,
@@ -611,13 +598,7 @@ export function update(state: GameState, dt: number): void {
     }
     const speed = moveSpeed.get(player.id) ?? 1
     player.speed = speed
-    const waiting =
-      !player.bot &&
-      player.queued === null &&
-      player.trail.length === 0 &&
-      inBounds(state, player.x, player.y) &&
-      getCell(state, player.x, player.y).owner === player.id
-    const calm = state.time < player.calmUntil || waiting ? SPAWN_CALM_SPEED : 1
+    const calm = state.time < player.calmUntil ? SPAWN_CALM_SPEED : 1
     const cellMs = 1000 / (MOVE_CELLS_PER_SECOND * speed * calm)
     player.progress += dt / cellMs
     let guard = 0
@@ -720,7 +701,7 @@ export function createGame(options: CreateGameOptions = {}): GameState {
   if (options.humanTerritory) {
     human.x = options.humanStart?.x ?? options.humanTerritory[0]?.x ?? 1
     human.y = options.humanStart?.y ?? options.humanTerritory[0]?.y ?? 1
-    human.dir = options.humanDir ?? Dir.Right
+    human.dir = options.humanDir ?? startDirection(state, human.x, human.y)
     paintList(state, human, options.humanTerritory)
   } else {
     const size = options.startingSize ?? STARTING_TERRITORY_SIZE
@@ -731,11 +712,11 @@ export function createGame(options: CreateGameOptions = {}): GameState {
     const left = clamp(start.x - Math.floor(size / 2), 2, Math.max(2, cols - size - 2))
     const top = clamp(start.y - Math.floor(size / 2), 2, Math.max(2, rows - size - 2))
     placeSquare(state, human, left, top, size)
-    if (options.humanDir) human.dir = options.humanDir
     if (options.humanStart) {
       human.x = options.humanStart.x
       human.y = options.humanStart.y
     }
+    human.dir = options.humanDir ?? startDirection(state, human.x, human.y)
   }
 
   const botCount = options.botCount ?? BOT_COUNT
