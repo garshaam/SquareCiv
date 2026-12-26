@@ -3,14 +3,13 @@ import { BUILDING_STATS } from '../src/config'
 import { totalCulture } from '../src/game/culture'
 import { BOT_COUNT } from '../src/config'
 import { RESPAWN_DELAY_MS } from '../src/config'
-import { opposite } from '../src/game/direction'
+import { DIR_DELTA, opposite } from '../src/game/direction'
 import {
   Dir,
   advanceCell,
   createGame,
   getCell,
   incomePerSecond,
-  isHomeMode,
   queueDirection,
   runCultureTick,
   tryBuild,
@@ -57,32 +56,79 @@ describe('movement', () => {
 })
 
 describe('spawn', () => {
-  it('keeps a player inside home when their first steer is a reverse', () => {
+  it('starts moving at once in a cardinal direction that stays on the map', () => {
     for (const seed of [1, 2, 4, 7, 11, 19, 42]) {
       const state = createGame({ seed, botCount: 0 })
-      update(state, 8_000)
       const human = state.players[0]
-      expect(human.alive).toBe(true)
-      const wanted = opposite(human.dir)
-      queueDirection(state, 'you', wanted)
-      for (let i = 0; i < 36; i++) advanceCell(state, 'you')
+      expect([Dir.Up, Dir.Right, Dir.Down, Dir.Left]).toContain(human.dir)
+      const nextX = human.x + DIR_DELTA[human.dir].x
+      const nextY = human.y + DIR_DELTA[human.dir].y
+      expect(nextX, `seed ${seed}`).toBeGreaterThanOrEqual(0)
+      expect(nextY, `seed ${seed}`).toBeGreaterThanOrEqual(0)
+      expect(nextX, `seed ${seed}`).toBeLessThan(state.cols)
+      expect(nextY, `seed ${seed}`).toBeLessThan(state.rows)
+
+      const startX = human.x
+      const startY = human.y
+      advanceCell(state, 'you')
       expect(human.alive, `seed ${seed}`).toBe(true)
-      expect(human.dir, `seed ${seed}`).toBe(wanted)
-      expect(human.x, `seed ${seed}`).toBeGreaterThan(0)
-      expect(human.y, `seed ${seed}`).toBeGreaterThan(0)
+      expect(human.x !== startX || human.y !== startY, `seed ${seed}`).toBe(true)
     }
   })
 
-  it('circles inside the home square until the player steers', () => {
+  it('does not orbit the home square and leaves a trail after walking out', () => {
     const state = createGame({ seed: 4, botCount: 0 })
-    update(state, 8_000)
     const human = state.players[0]
+    const startDir = human.dir
+    for (let i = 0; i < 8; i++) advanceCell(state, 'you')
     expect(human.alive).toBe(true)
-    expect(human.trail).toHaveLength(0)
-    expect(getCell(state, human.x, human.y).owner).toBe('you')
-    for (let i = 0; i < 16; i++) advanceCell(state, 'you')
-    expect(human.trail).toHaveLength(0)
-    expect(getCell(state, human.x, human.y).owner).toBe('you')
+    expect(human.dir).toBe(startDir)
+    expect(human.trail.length).toBeGreaterThan(0)
+    expect(getCell(state, human.x, human.y).owner).not.toBe('you')
+  })
+
+  it('moves during the opening update without waiting for a steer', () => {
+    const state = createGame({ seed: 4, botCount: 0 })
+    const human = state.players[0]
+    const startX = human.x
+    const startY = human.y
+    update(state, 800)
+    expect(human.alive).toBe(true)
+    expect(human.x !== startX || human.y !== startY).toBe(true)
+  })
+
+  it('ignores a reverse on the first steer and keeps the spawn heading', () => {
+    const state = createGame({ seed: 4, botCount: 0 })
+    const human = state.players[0]
+    const heading = human.dir
+    queueDirection(state, 'you', opposite(heading))
+    advanceCell(state, 'you')
+    expect(human.alive).toBe(true)
+    expect(human.dir).toBe(heading)
+  })
+
+  it('never picks a start direction that steps off the map edge', () => {
+    for (const seed of [1, 3, 8, 13, 21]) {
+      const state = createGame({
+        seed,
+        cols: 8,
+        rows: 8,
+        botCount: 0,
+        humanStart: { x: 0, y: 3 },
+        humanTerritory: [
+          { x: 0, y: 3 },
+          { x: 1, y: 3 },
+        ],
+      })
+      const human = state.players[0]
+      expect(human.dir, `seed ${seed}`).not.toBe(Dir.Left)
+      const nextX = human.x + DIR_DELTA[human.dir].x
+      const nextY = human.y + DIR_DELTA[human.dir].y
+      expect(nextX).toBeGreaterThanOrEqual(0)
+      expect(nextY).toBeGreaterThanOrEqual(0)
+      expect(nextX).toBeLessThan(state.cols)
+      expect(nextY).toBeLessThan(state.rows)
+    }
   })
 })
 
@@ -196,30 +242,8 @@ function foe(over: Partial<Player> = {}): Player {
   }
 }
 
-describe('home mode combat', () => {
-  it('lets an active player eliminate someone sheltered at home without dying', () => {
-    const state = createGame({
-      cols: 8,
-      rows: 8,
-      botCount: 0,
-      humanStart: { x: 1, y: 1 },
-      humanDir: Dir.Right,
-      humanTerritory: [
-        { x: 1, y: 1 },
-        { x: 2, y: 1 },
-      ],
-    })
-    const human = state.players[0]
-    expect(isHomeMode(state, human)).toBe(true)
-    state.players.push(foe({ x: 2, y: 1 }))
-    advanceCell(state, 'foe')
-    expect(human.alive).toBe(false)
-    expect(state.players[1].alive).toBe(true)
-    expect(state.players[1].kills).toBe(1)
-    expect(human.kills).toBe(0)
-  })
-
-  it('does not let a sheltered player cut a trail', () => {
+describe('start combat', () => {
+  it('lets a newly spawned player cut a trail immediately', () => {
     const state = createGame({
       cols: 8,
       rows: 8,
@@ -236,23 +260,87 @@ describe('home mode combat', () => {
     state.players[1].trail = [{ x: 2, y: 1 }]
     advanceCell(state, 'you')
     expect(state.players[0].alive).toBe(true)
+    expect(state.players[1].alive).toBe(false)
+    expect(state.players[0].kills).toBe(1)
+    expect(getCell(state, 2, 1).trail).toBeNull()
+  })
+})
+
+describe('head-on collisions', () => {
+  function crashState(owner: string | null) {
+    const state = createGame({
+      cols: 8,
+      rows: 8,
+      botCount: 0,
+      humanStart: { x: 2, y: 2 },
+      humanDir: Dir.Right,
+      humanTerritory: [
+        { x: 2, y: 2 },
+        { x: 3, y: 2 },
+      ],
+    })
+    state.players.push(foe({ x: 3, y: 2, dir: Dir.Up, queued: Dir.Up }))
+    const crash = getCell(state, 3, 2)
+    crash.owner = owner
+    if (owner && owner !== 'you') crash.cultures = { [owner]: 20 }
+    return state
+  }
+
+  it('lets the territory owner survive a head-on crash on their land', () => {
+    const state = crashState('you')
+    advanceCell(state, 'you')
+    expect(state.players[0].alive).toBe(true)
+    expect(state.players[1].alive).toBe(false)
+    expect(state.players[0].kills).toBe(1)
+    expect(state.players[0].x).toBe(3)
+    expect(state.players[0].y).toBe(2)
+  })
+
+  it('kills the intruder when they crash into the owner on the owner land', () => {
+    const state = crashState('foe')
+    advanceCell(state, 'you')
+    expect(state.players[0].alive).toBe(false)
     expect(state.players[1].alive).toBe(true)
-    expect(state.players[0].kills).toBe(0)
-    expect(getCell(state, 2, 1).trail).toBe('foe')
+    expect(state.players[1].kills).toBe(1)
+  })
+
+  it('kills both players on a head-on crash on neutral land', () => {
+    const state = crashState(null)
+    advanceCell(state, 'you')
+    expect(state.players[0].alive).toBe(false)
+    expect(state.players[1].alive).toBe(false)
+  })
+
+  it('kills both players on a head-on crash on third-party land', () => {
+    const state = crashState('other')
+    state.players.push(
+      foe({
+        id: 'other',
+        name: 'Other',
+        x: 6,
+        y: 6,
+        dir: Dir.Up,
+        queued: Dir.Up,
+      }),
+    )
+    advanceCell(state, 'you')
+    expect(state.players[0].alive).toBe(false)
+    expect(state.players[1].alive).toBe(false)
+    expect(state.players[2].alive).toBe(true)
   })
 })
 
 describe('spawn and victory', () => {
   it('waits when no square is free, then ends once only one player can exist', () => {
     const cells = []
-    for (let y = 0; y < 4; y++) {
-      for (let x = 0; x < 4; x++) cells.push({ x, y })
+    for (let y = 0; y < 20; y++) {
+      for (let x = 0; x < 20; x++) cells.push({ x, y })
     }
     const state = createGame({
-      cols: 4,
-      rows: 4,
+      cols: 20,
+      rows: 20,
       botCount: 0,
-      humanStart: { x: 1, y: 1 },
+      humanStart: { x: 4, y: 10 },
       humanDir: Dir.Right,
       humanTerritory: cells,
     })

@@ -306,7 +306,6 @@ function syncHud(): void {
   if (state.winnerId) headingEl.textContent = ''
   else if (!human.alive && nowGame >= human.respawnAt && !spawnAvailable(state)) headingEl.textContent = 'No spawn'
   else if (!human.alive) headingEl.textContent = 'Out'
-  else if (human.queued === null && human.trail.length === 0) headingEl.textContent = 'Home'
   else if (want != null && want === opposite(human.dir)) headingEl.textContent = 'No reverse'
   else if (want != null && want !== human.dir) headingEl.textContent = `${DIR_GLYPH[human.dir]} ${DIR_GLYPH[want]}`
   else headingEl.textContent = DIR_GLYPH[human.dir]
